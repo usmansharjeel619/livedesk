@@ -1,0 +1,62 @@
+[
+  {
+    "id": "1",
+    "name": "Multi-app calc + save file",
+    "passed": true,
+    "completed": true,
+    "verify_ok": true,
+    "verify_detail": "file='Total budget: $9295'",
+    "total_s": 4.75,
+    "steps": 6,
+    "median_step_ms": 836,
+    "median_fa_ms": 577,
+    "in_tokens": 6746,
+    "out_tokens": 280,
+    "summary": "Calculated 482 \u00d7 19 + 137 = 9295, replaced the contents of /tmp/livedesk_budget.txt with \u201cTotal budget: $9295\u201d, and saved it with Ctrl+S. The saved text is visible in the editor."
+  },
+  {
+    "id": "2",
+    "name": "Chrome Wikipedia search & read",
+    "passed": true,
+    "completed": true,
+    "verify_ok": true,
+    "verify_detail": "summary='Alan Turing was born in 1912.'",
+    "total_s": 4.61,
+    "steps": 5,
+    "median_step_ms": 949,
+    "median_fa_ms": 749,
+    "in_tokens": 5844,
+    "out_tokens": 121,
+    "summary": "Alan Turing was born in 1912."
+  },
+  {
+    "id": "3",
+    "name": "Workspace tiling + Skydive annotate",
+    "passed": true,
+    "completed": true,
+    "verify_ok": true,
+    "verify_detail": "annotated=True",
+    "total_s": 3.41,
+    "steps": 4,
+    "median_step_ms": 642,
+    "median_fa_ms": 575,
+    "in_tokens": 5533,
+    "out_tokens": 158,
+    "summary": "Opened Calculator and tiled it left; opened a new Text Editor window and tiled it right; focused Calculator and highlighted the '=' button with the label \u201cEquals\u201d."
+  },
+  {
+    "id": "4",
+    "name": "Interactive Chrome invoice form",
+    "passed": true,
+    "completed": true,
+    "verify_ok": true,
+    "verify_detail": "summary='Submitted the invoice for Acme Labs with Urgent priority, quantity 4, unit price 250, and express shipping. Invoice ID: '",
+    "total_s": 3.73,
+    "steps": 5,
+    "median_step_ms": 633,
+    "median_fa_ms": 470,
+    "in_tokens": 6066,
+    "out_tokens": 254,
+    "summary": "Submitted the invoice for Acme Labs with Urgent priority, quantity 4, unit price 250, and express shipping. Invoice ID: INV-4821. Total: $1,050."
+  }
+]

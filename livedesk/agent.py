@@ -1,0 +1,113 @@
+"""LiveDesk CLI: run SkydiveEngine on real Linux desktop commands.
+
+Usage:
+  .venv/bin/python -m livedesk.agent "Open Calculator, compute 482 * 19, and tell me the result"
+  .venv/bin/python -m livedesk.agent                      # interactive warm WebSocket REPL
+  .venv/bin/python -m livedesk.agent --brain terra "..."  # force GPT-6.1 Terra Fast every step
+  .venv/bin/python -m livedesk.agent --brain luna "..."   # force GPT-6 Luna Fast every step
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+from .config import PROVIDER_IDS, LiveDeskConfig
+from .skydive import SkydiveEngine, StepLog
+
+
+def load_key(path: str | None) -> str:
+    return LiveDeskConfig.load().resolve_api_key(path)
+
+
+def print_step(s: StepLog) -> None:
+    short_m = "terra" if "terra" in s.model else "luna"
+    acts = " -> ".join(s.actions)
+    print(
+        f"  s{s.step:2d}  {s.total_ms:5.0f} ms "
+        f"(fa {s.first_action_ms:4.0f} | model {s.model_ms:4.0f} | exec {s.exec_ms:4.0f} | settle {s.settle_ms:3.0f} | enc {s.encode_ms:2.0f})  "
+        f"[{short_m}/{s.view}/{s.upload_kb:.0f}KB]  {acts}",
+        flush=True,
+    )
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("task", nargs="?", help="Task to execute (omit for warm interactive session)")
+    ap.add_argument("--provider", default="openai_api", choices=PROVIDER_IDS,
+                    help="Backend: openai_api | codex_sub | claude_code | gemini_sub | gemini_api | deepseek_api")
+    ap.add_argument("--model", default="", help="Override primary model for the chosen provider")
+    ap.add_argument("--brain", default="smart", choices=["smart", "terra", "luna"],
+                    help="Model routing: smart (sub-1s Luna + Terra crosshair recovery), terra, or luna")
+    ap.add_argument("--tier", default="fast", help="OpenAI service_tier: fast|default")
+    ap.add_argument("--full-width", type=int, default=960, help="Full-screen model image width")
+    ap.add_argument("--window-width", type=int, default=800, help="Active-window crop max width")
+    ap.add_argument("--quality", type=int, default=62, help="JPEG quality")
+    ap.add_argument("--max-steps", type=int, default=20)
+    ap.add_argument("--no-focus-window", action="store_true", help="Always send full desktop")
+    ap.add_argument("--no-overlay", action="store_true", help="Disable click-through HUD & ripples")
+    ap.add_argument("--no-safety", action="store_true", help="Disable mouse-move / double-Esc kill switch")
+    ap.add_argument("--no-confirm", action="store_true", help="Skip confirmation prompt on risky actions")
+    ap.add_argument("--close-spawned", action="store_true", help="Close newly launched windows when exiting")
+    ap.add_argument("--openai-key-file", help="Path to file containing OpenAI API key")
+    args = ap.parse_args()
+
+    cfg = LiveDeskConfig.load()
+    key = load_key(args.openai_key_file)
+    if args.provider == "openai_api" and not key:
+        sys.exit("Set OPENAI_API_KEY, pass --openai-key-file, or use --provider codex_sub|claude_code|gemini_sub")
+
+    engine = SkydiveEngine(
+        key=key,
+        provider=args.provider,
+        gemini_key=cfg.resolve_gemini_key(),
+        deepseek_key=cfg.resolve_deepseek_key(),
+        brain=args.brain,
+        luna_model=args.model or cfg.primary_model,
+        service_tier=args.tier,
+        full_width=args.full_width,
+        window_width=args.window_width,
+        quality=args.quality,
+        use_overlay=not args.no_overlay,
+        use_safety=not args.no_safety,
+        confirm_risky=not args.no_confirm,
+        auto_focus_window=not args.no_focus_window,
+        on_step=print_step,
+    )
+
+    engine.warmup()
+    print(
+        f"LiveDesk Skydive ready: {engine.feed.screen_w}x{engine.feed.screen_h} ({engine.feed.backend}), "
+        f"brain={args.brain}, tier={args.tier}, auto_window={not args.no_focus_window}"
+    )
+    if engine.safety:
+        print("Safety kill switch ON: move your mouse or press Esc twice to stop immediately.")
+
+    try:
+        if args.task:
+            rep = engine.run_task(args.task, max_steps=args.max_steps)
+            status = "DONE" if rep.completed else ("ABORTED" if rep.aborted else "INCOMPLETE")
+            print(
+                f"\n[{status}] {rep.total_s:.2f}s | {len(rep.steps)} steps | "
+                f"{rep.total_in_tokens} in / {rep.total_out_tokens} out tok\n  Summary: {rep.summary}"
+            )
+        else:
+            print("Interactive mode (WebSocket stays warm). Type a command or 'quit'.")
+            while True:
+                engine.reset_safety()
+                try:
+                    cmd = input("\nskydive> ").strip()
+                except (EOFError, KeyboardInterrupt):
+                    break
+                if not cmd or cmd.lower() in ("quit", "exit"):
+                    break
+                rep = engine.run_task(cmd, max_steps=args.max_steps)
+                status = "DONE" if rep.completed else ("ABORTED" if rep.aborted else "INCOMPLETE")
+                print(f"[{status}] {rep.total_s:.2f}s ({len(rep.steps)} steps) — {rep.summary}")
+    finally:
+        engine.close(close_spawned=args.close_spawned)
+
+
+if __name__ == "__main__":
+    main()

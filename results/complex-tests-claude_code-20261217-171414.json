@@ -1,0 +1,21 @@
+{
+  "provider": "claude_code",
+  "passed": 1,
+  "total": 1,
+  "accuracy_pct": 100.0,
+  "results": [
+    {
+      "id": 3,
+      "name": "Filterable SaaS Invoice Table lookup",
+      "passed": true,
+      "completed": true,
+      "total_s": 11.67,
+      "steps": 6,
+      "median_step_ms": 1251.2,
+      "median_fa_ms": 1153.4,
+      "steered_count": 0,
+      "tokens": 2618267,
+      "summary": "The Overdue filter is active and the search for 'Acme' is entered. The only matching row is INV-904 (Acme Robotics, status Overdue), with an amount of $4,625. I verified this from the earlier zoomed view of the Overdue results. Note that my later zoom attempts landed on empty areas of the page, so the amount was read from the earlier screenshot rather than a fresh crop."
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "provider": "codex_sub",
+  "passed": 0,
+  "total": 1,
+  "accuracy_pct": 0.0,
+  "results": [
+    {
+      "id": 9,
+      "name": "Edit existing file & verify disk save",
+      "passed": false,
+      "completed": true,
+      "total_s": 8.79,
+      "steps": 1,
+      "median_step_ms": 8785.8,
+      "median_fa_ms": 8070.3,
+      "steered_count": 0,
+      "tokens": 19445,
+      "summary": "Saved /tmp/ld_c9_notes.txt with the requested text."
+    }
+  ]
+}

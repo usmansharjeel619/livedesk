@@ -1,0 +1,62 @@
+[
+  {
+    "id": "1",
+    "name": "Multi-app calc + save file",
+    "passed": true,
+    "completed": true,
+    "verify_ok": true,
+    "verify_detail": "file='Total budget: $9295'",
+    "total_s": 7.25,
+    "steps": 5,
+    "median_step_ms": 1651,
+    "median_fa_ms": 1104,
+    "in_tokens": 9167,
+    "out_tokens": 219,
+    "summary": "Calculated 9295 and saved /tmp/livedesk_budget.txt with: Total budget: $9295"
+  },
+  {
+    "id": "2",
+    "name": "Chrome Wikipedia search & read",
+    "passed": false,
+    "completed": false,
+    "verify_ok": false,
+    "verify_detail": "summary='Reached max steps (14)'",
+    "total_s": 18.03,
+    "steps": 14,
+    "median_step_ms": 1180,
+    "median_fa_ms": 967,
+    "in_tokens": 26441,
+    "out_tokens": 344,
+    "summary": "Reached max steps (14)"
+  },
+  {
+    "id": "3",
+    "name": "Workspace tiling + Skydive annotate",
+    "passed": true,
+    "completed": true,
+    "verify_ok": true,
+    "verify_detail": "annotated=True",
+    "total_s": 5.84,
+    "steps": 5,
+    "median_step_ms": 1339,
+    "median_fa_ms": 746,
+    "in_tokens": 9331,
+    "out_tokens": 193,
+    "summary": "Opened and tiled Calculator on the left and Text Editor on the right, then focused Calculator and highlighted the equals button."
+  },
+  {
+    "id": "4",
+    "name": "Interactive Chrome invoice form",
+    "passed": true,
+    "completed": true,
+    "verify_ok": true,
+    "verify_detail": "summary='Invoice submitted. Invoice ID: #INV-4821. Total: $1,050.'",
+    "total_s": 9.43,
+    "steps": 7,
+    "median_step_ms": 1365,
+    "median_fa_ms": 936,
+    "in_tokens": 13451,
+    "out_tokens": 298,
+    "summary": "Invoice submitted. Invoice ID: #INV-4821. Total: $1,050."
+  }
+]

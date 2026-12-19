@@ -1,0 +1,32 @@
+[
+  {
+    "label": "LiveDesk (gpt-6.1-terra)",
+    "provider": "terra",
+    "model": "gpt-6.1-terra",
+    "seconds": 20,
+    "hits": 15,
+    "misses": 9,
+    "accuracy_pct": 62.5,
+    "clicks_per_min": 45.0,
+    "avg_reaction_ms": 1394.7,
+    "median_reaction_ms": 1565.4,
+    "min_reaction_ms": 816.6,
+    "reactions_ms": [
+      2129.3,
+      1691.8,
+      1728.6,
+      1559.3,
+      1593.7,
+      1630.1,
+      1942.4,
+      1981.7,
+      1559.8,
+      820.2,
+      1571.0,
+      816.6,
+      828.3,
+      899.5,
+      902.8
+    ]
+  }
+]

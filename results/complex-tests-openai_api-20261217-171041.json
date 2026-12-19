@@ -1,0 +1,73 @@
+{
+  "provider": "openai_api",
+  "passed": 5,
+  "total": 5,
+  "accuracy_pct": 100.0,
+  "results": [
+    {
+      "id": 2,
+      "name": "Dense 8-field Enterprise Order Form",
+      "passed": true,
+      "completed": true,
+      "total_s": 18.26,
+      "steps": 15,
+      "median_step_ms": 1088.3,
+      "median_fa_ms": 882.7,
+      "steered_count": 0,
+      "tokens": 30314,
+      "summary": "Order confirmed. Confirmation code: #ORD-7742. Total: $1,890."
+    },
+    {
+      "id": 3,
+      "name": "Filterable SaaS Invoice Table lookup",
+      "passed": true,
+      "completed": true,
+      "total_s": 7.55,
+      "steps": 7,
+      "median_step_ms": 1032.3,
+      "median_fa_ms": 1021.8,
+      "steered_count": 0,
+      "tokens": 12707,
+      "summary": "Invoice ID: INV-904; Amount: $4,625."
+    },
+    {
+      "id": 4,
+      "name": "3-Step Workspace Setup Wizard",
+      "passed": true,
+      "completed": true,
+      "total_s": 15.01,
+      "steps": 13,
+      "median_step_ms": 1065.4,
+      "median_fa_ms": 988.2,
+      "steered_count": 0,
+      "tokens": 27476,
+      "summary": "Completed setup for Atlas Core on the Scale plan with 12 seats. Completion code: WORKSPACE-READY-88."
+    },
+    {
+      "id": 7,
+      "name": "E-Commerce multi-item cart + coupon checkout",
+      "passed": true,
+      "completed": true,
+      "total_s": 13.11,
+      "steps": 13,
+      "median_step_ms": 989.0,
+      "median_fa_ms": 881.9,
+      "steered_count": 0,
+      "tokens": 23999,
+      "summary": "Order placed with Mechanical Keyboard and USB-C Hub using SAVE20. Receipt final total: $156."
+    },
+    {
+      "id": 8,
+      "name": "Tiny dense checkboxes (1:1 precision)",
+      "passed": true,
+      "completed": true,
+      "total_s": 11.16,
+      "steps": 9,
+      "median_step_ms": 1299.6,
+      "median_fa_ms": 1198.0,
+      "steered_count": 0,
+      "tokens": 17337,
+      "summary": "CFG-OK-42A"
+    }
+  ]
+}

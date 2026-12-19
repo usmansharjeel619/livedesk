@@ -1,0 +1,187 @@
+"""Persistent cross-platform configuration for LiveDesk (~/.livedesk/config.json)."""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+CONFIG_DIR = Path.home() / ".livedesk"
+CONFIG_PATH = CONFIG_DIR / "config.json"
+
+# Supported execution providers
+PROVIDERS = [
+    ("openai_api", "OpenAI API (WS Fast)"),
+    ("codex_sub", "Codex Subscription (CLI)"),
+    ("claude_code", "Claude Code Subscription (CLI)"),
+    ("gemini_sub", "Gemini Subscription (CLI)"),
+    ("gemini_api", "Gemini API"),
+    ("deepseek_api", "DeepSeek API"),
+]
+
+PROVIDER_IDS = [p[0] for p in PROVIDERS]
+
+PROVIDER_MODELS: dict[str, list[str]] = {
+    "openai_api": [
+        "gpt-6-luna",
+        "gpt-6.1-terra",
+        "gpt-6.2-sol",
+        "gpt-6.3-astra",
+        "gpt-5.6-luna",
+        "gpt-5.6-terra",
+        "gpt-5.4-mini",
+    ],
+    "codex_sub": [
+        "gpt-6.1-terra",
+        "gpt-6-luna",
+        "gpt-5.4",
+        "gpt-5.4-mini",
+    ],
+    "claude_code": [
+        "sonnet",
+        "haiku",
+        "opus",
+    ],
+    "gemini_sub": [
+        "gemini-2.5-flash",
+        "gemini-2.5-pro",
+        "gemini-3-flash",
+    ],
+    "gemini_api": [
+        "gemini-2.5-flash",
+        "gemini-2.5-pro",
+        "gemini-2.0-flash",
+    ],
+    "deepseek_api": [
+        "deepseek-flash",
+        "deepseek-v4-flash",
+        "deepseek-chat",
+        "deepseek-reasoner",
+    ],
+}
+
+VISION_MODELS = PROVIDER_MODELS["openai_api"]
+
+VOICE_MODELS = [
+    "gpt-live-1.2",
+    "gpt-live-1.1",
+    "gpt-live-1",
+    "gpt-realtime-2.1",
+    "gpt-realtime-2.1-mini",
+]
+
+SPEECH_EAGERNESS_LEVELS = ["high", "medium", "low"]
+
+VOICES = [
+    "marin", "vesper", "ripple", "willow", "cedar",
+    "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse",
+]
+
+THEMES = ["graphite", "paper", "midnight"]
+CURSOR_STYLES = ["skydive", "porcelain", "precision"]
+
+# Optional extra key files (one key per file). Set LIVEDESK_OPENAI_KEY_FILE to add one.
+DEFAULT_KEY_FALLBACKS = [Path(p) for p in [os.environ.get("LIVEDESK_OPENAI_KEY_FILE", "")] if p]
+
+
+def detect_cli_subscriptions() -> dict[str, str | None]:
+    """Detect locally installed subscription CLIs (Codex, Claude Code, Gemini/AGY)."""
+    return {
+        "codex_sub": shutil.which("codex"),
+        "claude_code": shutil.which("claude"),
+        "gemini_sub": shutil.which("gemini") or shutil.which("agy"),
+    }
+
+
+@dataclass
+class LiveDeskConfig:
+    provider: str = "openai_api"          # openai_api | codex_sub | claude_code | gemini_sub | gemini_api | deepseek_api
+    openai_api_key: str = ""
+    gemini_api_key: str = ""
+    deepseek_api_key: str = ""
+    brain_mode: str = "smart"             # "smart" | "luna" | "terra" | "custom"
+    primary_model: str = "gpt-6-luna"
+    recovery_model: str = "gpt-6.1-terra"
+    voice_model: str = "gpt-live-1.2"
+    voice_backend_model: str = "gpt-6.1-terra"
+    voice_name: str = "marin"
+    speech_eagerness: str = "high"        # "high" | "medium" | "low" (gpt-live-1.2 turn-taking speed)
+    live_screen_video: bool = True        # Stream live screen video via WebRTC to gpt-live-1.2
+    service_tier: str = "fast"            # "fast" | "default"
+    reasoning_effort: str = "none"        # "none" | "low" | "medium"
+    full_width: int = 960
+    window_width: int = 800
+    jpeg_quality: int = 62
+    auto_focus_window: bool = True
+    use_overlay: bool = True
+    use_safety: bool = True
+    confirm_risky: bool = True
+    high_accuracy_mode: bool = True       # Precision zoom recovery + pre-done verification gate
+    speech_interrupt: bool = True         # Mid-stream speech barge-in & live task steering
+    max_steps: int = 40
+    theme: str = "graphite"               # "graphite" | "paper" | "midnight"
+    cursor_style: str = "skydive"         # "skydive" | "porcelain" | "precision"
+    replace_system_cursor: bool = True    # Hide OS pointer & show refined AI cursor while active
+
+    def resolve_api_key(self, key_file: str | None = None) -> str:
+        if key_file and Path(key_file).exists():
+            k = Path(key_file).read_text().strip()
+            if k:
+                return k
+        if self.openai_api_key.strip():
+            return self.openai_api_key.strip()
+        env = os.environ.get("OPENAI_API_KEY", "").strip()
+        if env:
+            return env
+        for p in DEFAULT_KEY_FALLBACKS:
+            try:
+                if p.exists() and p.stat().st_size > 10:
+                    return p.read_text().strip()
+            except Exception:
+                pass
+        return ""
+
+    def resolve_gemini_key(self) -> str:
+        if self.gemini_api_key.strip():
+            return self.gemini_api_key.strip()
+        return (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()
+
+    def resolve_deepseek_key(self) -> str:
+        if self.deepseek_api_key.strip():
+            return self.deepseek_api_key.strip()
+        return os.environ.get("DEEPSEEK_API_KEY", "").strip()
+
+    def effective_models(self) -> tuple[str, str]:
+        if self.provider != "openai_api":
+            default_m = PROVIDER_MODELS.get(self.provider, ["gpt-6-luna"])[0]
+            prim = self.primary_model or default_m
+            if prim not in PROVIDER_MODELS.get(self.provider, []) and self.brain_mode != "custom":
+                prim = default_m
+            return (prim, prim)
+        if self.brain_mode == "terra":
+            return ("gpt-6.1-terra", "gpt-6.1-terra")
+        if self.brain_mode == "luna":
+            return ("gpt-6-luna", "gpt-6-luna")
+        if self.brain_mode == "custom":
+            return (self.primary_model, self.recovery_model or self.primary_model)
+        return (self.primary_model or "gpt-6-luna", self.recovery_model or "gpt-6.1-terra")
+
+    def save(self, path: Path = CONFIG_PATH) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(asdict(self), indent=2))
+        try:
+            os.chmod(path, 0o600)
+        except Exception:
+            pass
+
+    @classmethod
+    def load(cls, path: Path = CONFIG_PATH) -> "LiveDeskConfig":
+        if path.exists():
+            try:
+                raw = json.loads(path.read_text())
+                valid = {k: v for k, v in raw.items() if k in cls.__dataclass_fields__}
+                return cls(**valid)
+            except Exception:
+                pass
+        return cls()

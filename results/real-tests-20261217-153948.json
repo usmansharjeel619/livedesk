@@ -1,0 +1,62 @@
+[
+  {
+    "id": "1",
+    "name": "Multi-app calc + save file",
+    "passed": true,
+    "completed": true,
+    "verify_ok": true,
+    "verify_detail": "file='Total budget: $9295'",
+    "total_s": 8.23,
+    "steps": 10,
+    "median_step_ms": 638,
+    "median_fa_ms": 481,
+    "in_tokens": 17390,
+    "out_tokens": 242,
+    "summary": "Computed 482 \u00d7 19 + 137 = 9295, wrote \u201cTotal budget: $9295\u201d to /tmp/livedesk_budget.txt, and saved it with Ctrl+S."
+  },
+  {
+    "id": "2",
+    "name": "Chrome Wikipedia search & read",
+    "passed": true,
+    "completed": true,
+    "verify_ok": true,
+    "verify_detail": "summary='Alan Turing was born in 1912.'",
+    "total_s": 10.62,
+    "steps": 13,
+    "median_step_ms": 721,
+    "median_fa_ms": 600,
+    "in_tokens": 24835,
+    "out_tokens": 284,
+    "summary": "Alan Turing was born in 1912."
+  },
+  {
+    "id": "3",
+    "name": "Workspace tiling + Skydive annotate",
+    "passed": true,
+    "completed": true,
+    "verify_ok": true,
+    "verify_detail": "annotated=True",
+    "total_s": 6.56,
+    "steps": 7,
+    "median_step_ms": 767,
+    "median_fa_ms": 617,
+    "in_tokens": 12895,
+    "out_tokens": 178,
+    "summary": "Opened Calculator and tiled it left, opened a new Text Editor window and tiled it right, then focused Calculator and highlighted its '=' button with the label \u201cEquals.\u201d"
+  },
+  {
+    "id": "4",
+    "name": "Interactive Chrome invoice form",
+    "passed": false,
+    "completed": false,
+    "verify_ok": false,
+    "verify_detail": "summary='Reached max steps (14)'",
+    "total_s": 11.33,
+    "steps": 14,
+    "median_step_ms": 658,
+    "median_fa_ms": 531,
+    "in_tokens": 27610,
+    "out_tokens": 386,
+    "summary": "Reached max steps (14)"
+  }
+]

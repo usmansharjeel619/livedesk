@@ -1,0 +1,39 @@
+[
+  {
+    "label": "LiveDesk (gpt-6-luna)",
+    "provider": "luna",
+    "model": "gpt-6-luna",
+    "seconds": 20,
+    "hits": 22,
+    "misses": 16,
+    "accuracy_pct": 57.9,
+    "clicks_per_min": 66.0,
+    "avg_reaction_ms": 915.4,
+    "median_reaction_ms": 1068.4,
+    "min_reaction_ms": 490.3,
+    "reactions_ms": [
+      3159.9,
+      1258.6,
+      1068.4,
+      1141.3,
+      910.2,
+      1200.8,
+      1205.4,
+      783.5,
+      566.8,
+      530.6,
+      1092.7,
+      522.8,
+      495.8,
+      490.3,
+      648.4,
+      508.5,
+      1080.5,
+      1093.2,
+      1219.0,
+      1049.1,
+      1223.9,
+      1134.0
+    ]
+  }
+]
