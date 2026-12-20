@@ -164,6 +164,7 @@ class DesktopWM:
         self.screen_h = self.x11.XDisplayHeight(self.dpy, scr)
 
         self.atom_clients = self.x11.XInternAtom(self.dpy, b"_NET_CLIENT_LIST_STACKING", 0)
+        self.atom_client_list = self.x11.XInternAtom(self.dpy, b"_NET_CLIENT_LIST", 0)
         self.atom_active = self.x11.XInternAtom(self.dpy, b"_NET_ACTIVE_WINDOW", 0)
         self.atom_wm_name = self.x11.XInternAtom(self.dpy, b"_NET_WM_NAME", 0)
         self.atom_legacy_name = self.x11.XInternAtom(self.dpy, b"WM_NAME", 0)
@@ -265,6 +266,9 @@ class DesktopWM:
             active_w = self._get_ulongs(self.root, self.atom_active, 2)
             aw = active_w[0] if active_w else 0
             wids = self._get_ulongs(self.root, self.atom_clients, 256)
+            # Some X11 WMs publish stacking order only after a second window maps.
+            if not wids:
+                wids = self._get_ulongs(self.root, self.atom_client_list, 256)
             out = []
             for wid in reversed(wids):  # top-most first
                 wi = self._inspect_window_unlocked(wid, aw)
@@ -322,8 +326,10 @@ class DesktopWM:
             return None
         scored.sort(key=lambda item: (item[0], item[1]))
         target = scored[0][2]
-        self.activate_wid(target.wid)
-        return self.active_window() or target
+        if not self.activate_wid(target.wid):
+            return None
+        active = self.active_window()
+        return active if active and active.wid == target.wid else None
 
     def tile_window(self, wid: int, side: str) -> bool:
         """Snap a window to 'left', 'right', 'center', or 'full' cleanly via EWMH."""

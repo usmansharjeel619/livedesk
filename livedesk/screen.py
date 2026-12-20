@@ -206,6 +206,7 @@ class ScreenFeed:
         self._lock = threading.Lock()
         self._frame: Frame | None = None
         self._last_change_t = 0.0
+        self._last_detail_t = 0.0
         self._stop = threading.Event()
         self._active = threading.Event()
         if start_active:
@@ -220,7 +221,7 @@ class ScreenFeed:
         self.backend = "unknown"
         self._latest_bgra_ref: np.ndarray | None = None
         self._shm_lock = threading.Lock()
-        self._grab_seq_done = threading.Event()
+        self._published = threading.Condition(self._lock)
         self.animated_fraction = 0.0
 
     def set_active(self, active: bool) -> None:
@@ -231,18 +232,17 @@ class ScreenFeed:
         else:
             self._active.clear()
 
-    def grab_now(self, timeout: float = 0.25) -> Frame:
-        """Force an immediate fresh screen capture (used right when waking from idle)."""
-        cur_seq = self._frame.seq if self._frame is not None else 0
-        self._grab_seq_done.clear()
+    def grab_now(self, timeout: float = 0.25, *, require_fresh: bool = False) -> Frame:
+        """Wait for a capture started after this request, even during an in-flight grab."""
+        start = time.perf_counter()
         self._wake.set()
-        t_end = time.perf_counter() + timeout
-        while time.perf_counter() < t_end:
-            with self._lock:
-                if self._frame is not None and self._frame.seq > cur_seq:
-                    return self._frame
-            self._grab_seq_done.wait(0.02)
-        return self.latest()
+        with self._published:
+            fresh = self._published.wait_for(
+                lambda: self._frame is not None and self._frame.t >= start, timeout
+            )
+            if self._frame is None or (require_fresh and not fresh):
+                raise TimeoutError("No fresh screen frame available")
+            return self._frame
 
     # ---- lifecycle -------------------------------------------------------
     def start(self) -> "ScreenFeed":
@@ -319,17 +319,20 @@ class ScreenFeed:
                     else:
                         bgra = np.asarray(sct.grab(mon))
                     self._latest_bgra_ref = bgra
-                    # Ultra-fast change detection: green channel stride-8 (~0.25 ms).
-                    # Mask out top-center Live Orb / HUD strip (y < 168px, center 288px)
-                    # so our own 60 FPS Live Orb animation NEVER causes false screen-change
-                    # CPU spikes or wait_settled() timeouts!
-                    tiny = bgra[::8, ::8, 1]
+                    # Separate frame freshness from motion that should delay settling.
+                    # A red badge, a video or the UI behind our HUD can still be relevant.
+                    # Ignore the top-center Live Orb strip only for settle timing.
+                    tiny = bgra[::8, ::8].copy()
                     if prev_tiny is None:
                         visual_changed = True
-                        major_changed = True
-                        prev_tiny = tiny.copy()
+                        major_changed = detail_changed = True
+                        prev_tiny = tiny
                     else:
-                        diff = cv2.absdiff(tiny, prev_tiny)
+                        delta = cv2.absdiff(tiny, prev_tiny)
+                        b, g, r, _ = cv2.split(delta)
+                        diff = cv2.max(cv2.max(b, g), r)
+                        visual_changed = int(diff.max()) > 10
+                        prev_tiny = tiny
                         th, tw = diff.shape
                         cx8 = tw // 2
                         diff[: min(th, 22), max(0, cx8 - 18) : min(tw, cx8 + 18)] = 0
@@ -341,18 +344,18 @@ class ScreenFeed:
                         if heat is None or heat.shape != blk.shape:
                             heat = np.zeros(blk.shape, np.float32)
                         heat *= k
-                        heat += (blk > 15).astype(np.float32) * (1.0 - k)
+                        # A single change after a long idle interval is not an animation.
+                        heat += (blk > 15).astype(np.float32) * min(0.25, 1.0 - k)
                         anim = np.zeros(diff.shape, bool)
                         hot = cv2.dilate((heat > 0.4).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
                         anim[: bh * 8, : bw * 8] = np.repeat(np.repeat(hot, 8, axis=0), 8, axis=1)
                         if anim.any():
                             diff[anim] = 0
-                            prev_tiny[anim] = tiny[anim]
                         self.animated_fraction = float(anim.mean())
-                        visual_changed = int(diff.max()) > 10
-                        major_changed = visual_changed and int(np.count_nonzero(diff > 15)) >= 14
-                        if visual_changed:
-                            prev_tiny = tiny.copy()
+                        major_changed = visual_changed and np.count_nonzero(diff > 15) >= 14
+                        # At stride 8 a changed 14px checkbox may hit just one sample.
+                        # Count that as evidence without extending page-load waits for blinking carets.
+                        detail_changed = major_changed or int(diff.max()) >= 64
 
                     if visual_changed or last_small is None:
                         small_bgra = cv2.resize(
@@ -368,14 +371,16 @@ class ScreenFeed:
                 prev_t = t0
                 t1 = time.perf_counter()
                 seq += 1
-                with self._lock:
+                with self._published:
                     if raw_copy is None and self._frame is not None and self.keep_raw:
                         raw_copy = self._frame.raw
                     self._frame = Frame(seq, t0, small_bgra, (t1 - t0) * 1000, raw_copy)
                     if major_changed:
                         self._last_change_t = t0
+                    if detail_changed:
+                        self._last_detail_t = t0
+                    self._published.notify_all()
                 self._ready.set()
-                self._grab_seq_done.set()
 
                 dt = time.perf_counter() - t0
                 if self._boost.is_set():
@@ -388,6 +393,8 @@ class ScreenFeed:
                 if wait_s > 0:
                     self._wake.wait(wait_s)
         finally:
+            with self._shm_lock:
+                self._latest_bgra_ref = None
             if self.backend == "xshm":
                 grabber.close()
             else:
@@ -433,20 +440,24 @@ class ScreenFeed:
         """
         t_start = time.perf_counter()
         self._boost.set()
-        changed = False
+        self._wake.set()
         try:
-            while True:
-                now = time.perf_counter()
-                lc = self.last_change()
-                if lc > since:
-                    changed = True
-                    if (now - lc) * 1000 >= quiet_ms:
+            # Input may itself take longer than the quiet interval (e.g. filling
+            # a field). Count early changes, but always see the final keystroke.
+            with self._published:
+                while True:
+                    now = time.perf_counter()
+                    changed = self._last_change_t > since
+                    fresh = self._frame is not None and self._frame.t >= t_start
+                    if changed:
+                        deadline = max(t_start, self._last_change_t) + quiet_ms / 1000
+                    else:
+                        deadline = t_start + no_change_ms / 1000
+                    limit = t_start + timeout_s
+                    if now >= limit or (fresh and now >= deadline):
                         break
-                elif (now - since) * 1000 >= no_change_ms:
-                    break
-                if now - t_start > timeout_s:
-                    break
-                time.sleep(0.004)
+                    self._published.wait((min(deadline, limit) if fresh else limit) - now)
+                changed = changed or self._last_detail_t > since
         finally:
             self._boost.clear()
         return (time.perf_counter() - t_start) * 1000, changed
@@ -485,21 +496,22 @@ class ScreenFeed:
         y1 = max(y0 + 1, min(self.screen_h, ry + rh))
         with self._shm_lock:
             if self._latest_bgra_ref is not None:
-                patch = self._latest_bgra_ref[y0:y1, x0:x1].copy()
+                # Resize directly from the protected XShm view. Only the result
+                # may escape this lock, never the mutable capture buffer.
+                patch = self._latest_bgra_ref[y0:y1, x0:x1]
+                ph, pw = patch.shape[:2]
+                m = max(pw, ph)
+                if m <= max_width:
+                    return patch.copy(), 1.0
+                nw = max(1, round(pw * max_width / m))
+                nh = max(1, round(ph * max_width / m))
+                return cv2.resize(patch, (nw, nh), interpolation=cv2.INTER_LINEAR), pw / nw
             else:
                 f = self.latest()
                 sx0, sy0 = round(x0 / self.scale), round(y0 / self.scale)
                 sx1, sy1 = round(x1 / self.scale), round(y1 / self.scale)
                 patch = f.small_bgra[sy0:sy1, sx0:sx1].copy()
                 return patch, (x1 - x0) / max(1, patch.shape[1])
-        pw, ph = patch.shape[1], patch.shape[0]
-        m = max(pw, ph)
-        if m > max_width:
-            s = m / max_width
-            nw, nh = max(1, round(pw / s)), max(1, round(ph / s))
-            patch = cv2.resize(patch, (nw, nh), interpolation=cv2.INTER_LINEAR)
-            return patch, pw / nw
-        return patch, 1.0
 
     # ---- model-space helpers --------------------------------------------
     def to_screen(self, x: float, y: float) -> tuple[int, int]:

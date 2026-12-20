@@ -1,0 +1,452 @@
+{
+  "baseline_commit": "3f92b9c",
+  "date": "2026-12-20",
+  "environment": "Linux, Xvfb / xfwm4, 2560x1600, fresh desktop and Chrome profile per suite, overlay off, safety on, three trials per suite (one per task), smart, high accuracy, Fast, 512px widths, JPEG 55, 10 steps per task",
+  "desktop": {
+    "baseline": {
+      "tasks": [
+        {
+          "task": "calculator",
+          "passed": true,
+          "seconds": 6.94,
+          "input_tokens": 4108,
+          "output_tokens": 76
+        },
+        {
+          "task": "invoice",
+          "passed": false,
+          "seconds": 11.81,
+          "input_tokens": 19511,
+          "output_tokens": 241
+        },
+        {
+          "task": "checkboxes",
+          "passed": false,
+          "seconds": 9.86,
+          "input_tokens": 20575,
+          "output_tokens": 307
+        }
+      ],
+      "total_s": 28.61,
+      "total_tokens": 44818
+    },
+    "development": [
+      {
+        "tasks": [
+          {
+            "task": "calculator",
+            "passed": true,
+            "seconds": 6.07,
+            "input_tokens": 3587,
+            "output_tokens": 119
+          },
+          {
+            "task": "invoice",
+            "passed": true,
+            "seconds": 4.66,
+            "input_tokens": 9561,
+            "output_tokens": 114
+          },
+          {
+            "task": "checkboxes",
+            "passed": true,
+            "seconds": 10.16,
+            "input_tokens": 23546,
+            "output_tokens": 251
+          }
+        ],
+        "total_s": 20.89,
+        "total_tokens": 37178
+      },
+      {
+        "tasks": [
+          {
+            "task": "calculator",
+            "passed": true,
+            "seconds": 3.77,
+            "input_tokens": 5173,
+            "output_tokens": 70
+          },
+          {
+            "task": "invoice",
+            "passed": true,
+            "seconds": 4.53,
+            "input_tokens": 9540,
+            "output_tokens": 114
+          },
+          {
+            "task": "checkboxes",
+            "passed": true,
+            "seconds": 7.01,
+            "input_tokens": 17061,
+            "output_tokens": 188
+          }
+        ],
+        "total_s": 15.31,
+        "total_tokens": 32146
+      },
+      {
+        "tasks": [
+          {
+            "task": "calculator",
+            "passed": true,
+            "seconds": 3.63,
+            "input_tokens": 5510,
+            "output_tokens": 70
+          },
+          {
+            "task": "invoice",
+            "passed": true,
+            "seconds": 4.38,
+            "input_tokens": 9540,
+            "output_tokens": 114
+          },
+          {
+            "task": "checkboxes",
+            "passed": true,
+            "seconds": 13.58,
+            "input_tokens": 25711,
+            "output_tokens": 325
+          }
+        ],
+        "total_s": 21.59,
+        "total_tokens": 41270
+      },
+      {
+        "tasks": [
+          {
+            "task": "calculator",
+            "passed": true,
+            "seconds": 3.77,
+            "input_tokens": 5510,
+            "output_tokens": 70
+          },
+          {
+            "task": "invoice",
+            "passed": true,
+            "seconds": 9.62,
+            "input_tokens": 28517,
+            "output_tokens": 300
+          },
+          {
+            "task": "checkboxes",
+            "passed": true,
+            "seconds": 5.48,
+            "input_tokens": 12662,
+            "output_tokens": 124
+          }
+        ],
+        "total_s": 18.87,
+        "total_tokens": 47183
+      }
+    ],
+    "final": {
+      "tasks": [
+        {
+          "task": "calculator",
+          "passed": true,
+          "seconds": 2.77,
+          "input_tokens": 3371,
+          "output_tokens": 79
+        },
+        {
+          "task": "invoice",
+          "passed": true,
+          "seconds": 3.97,
+          "input_tokens": 9540,
+          "output_tokens": 113
+        },
+        {
+          "task": "checkboxes",
+          "passed": true,
+          "seconds": 4.85,
+          "input_tokens": 12662,
+          "output_tokens": 118
+        }
+      ],
+      "total_s": 11.59,
+      "total_tokens": 25883
+    }
+  },
+  "focus": {
+    "baseline": {
+      "runs": [
+        {
+          "verified_ms": 399.0,
+          "return_ms": 1276.5,
+          "completed": false,
+          "focus_correct": true,
+          "tokens": 5180
+        },
+        {
+          "verified_ms": 343.0,
+          "return_ms": 1364.5,
+          "completed": false,
+          "focus_correct": true,
+          "tokens": 5193
+        },
+        {
+          "verified_ms": 383.9,
+          "return_ms": 1199.0,
+          "completed": false,
+          "focus_correct": true,
+          "tokens": 5180
+        },
+        {
+          "verified_ms": 385.5,
+          "return_ms": 1401.8,
+          "completed": false,
+          "focus_correct": true,
+          "tokens": 5193
+        },
+        {
+          "verified_ms": null,
+          "return_ms": 380.5,
+          "completed": true,
+          "focus_correct": false,
+          "tokens": 1712
+        },
+        {
+          "verified_ms": 1326.9,
+          "return_ms": 2379.1,
+          "completed": true,
+          "focus_correct": true,
+          "tokens": 5230
+        }
+      ],
+      "median_verified_ms": 385.5
+    },
+    "local": {
+      "runs": [
+        {
+          "verified_ms": 7.5,
+          "return_ms": 16.9,
+          "completed": true,
+          "focus_correct": true,
+          "tokens": 0
+        },
+        {
+          "verified_ms": 5.9,
+          "return_ms": 15.8,
+          "completed": true,
+          "focus_correct": true,
+          "tokens": 0
+        },
+        {
+          "verified_ms": 7.3,
+          "return_ms": 17.6,
+          "completed": true,
+          "focus_correct": true,
+          "tokens": 0
+        },
+        {
+          "verified_ms": 6.2,
+          "return_ms": 16.1,
+          "completed": true,
+          "focus_correct": true,
+          "tokens": 0
+        },
+        {
+          "verified_ms": 13.5,
+          "return_ms": 21.8,
+          "completed": true,
+          "focus_correct": true,
+          "tokens": 0
+        },
+        {
+          "verified_ms": 7.9,
+          "return_ms": 16.5,
+          "completed": true,
+          "focus_correct": true,
+          "tokens": 0
+        }
+      ],
+      "median_verified_ms": 7.4
+    }
+  },
+  "live_cards": {
+    "baseline_terra": {
+      "cards": [
+        {
+          "correct": true,
+          "ms": 4328
+        },
+        {
+          "correct": true,
+          "ms": 3238
+        },
+        {
+          "correct": false,
+          "ms": 4002
+        },
+        {
+          "correct": false,
+          "ms": 4121
+        },
+        {
+          "correct": true,
+          "ms": 3635
+        }
+      ],
+      "tool_ms": [
+        1821.5,
+        639.5,
+        1286.9,
+        1571.8,
+        677.4
+      ],
+      "median_tool_ms": 1286.9,
+      "median_reply_ms": 4002,
+      "backend_tokens": 33935,
+      "backend_responses": 10
+    },
+    "development_terra": [
+      {
+        "cards": [
+          {
+            "correct": true,
+            "ms": 3556
+          },
+          {
+            "correct": true,
+            "ms": 3166
+          },
+          {
+            "correct": false,
+            "ms": 3053
+          },
+          {
+            "correct": false,
+            "ms": 3075
+          },
+          {
+            "correct": true,
+            "ms": 3074
+          }
+        ],
+        "tool_ms": [
+          0.5,
+          0.6,
+          0.5,
+          0.3,
+          0.6
+        ],
+        "median_tool_ms": 0.5,
+        "median_reply_ms": 3075,
+        "backend_tokens": 33611,
+        "backend_responses": 10
+      },
+      {
+        "cards": [
+          {
+            "correct": true,
+            "ms": 3135
+          },
+          {
+            "correct": true,
+            "ms": 3160
+          },
+          {
+            "correct": true,
+            "ms": 3462
+          },
+          {
+            "correct": true,
+            "ms": 3344
+          },
+          {
+            "correct": true,
+            "ms": 2664
+          }
+        ],
+        "tool_ms": [
+          0.6,
+          0.9,
+          0.9,
+          0.7,
+          0.4
+        ],
+        "median_tool_ms": 0.7,
+        "median_reply_ms": 3160,
+        "backend_tokens": 31304,
+        "backend_responses": 10
+      }
+    ],
+    "final_terra": {
+      "cards": [
+        {
+          "correct": true,
+          "ms": 3618
+        },
+        {
+          "correct": true,
+          "ms": 3193
+        },
+        {
+          "correct": true,
+          "ms": 4028
+        },
+        {
+          "correct": true,
+          "ms": 3252
+        },
+        {
+          "correct": true,
+          "ms": 2888
+        }
+      ],
+      "tool_ms": [
+        0.8,
+        0.7,
+        1.3,
+        0.8,
+        1.2
+      ],
+      "median_tool_ms": 0.8,
+      "median_reply_ms": 3252,
+      "backend_tokens": 32712,
+      "backend_responses": 10
+    },
+    "optional_luna": {
+      "cards": [
+        {
+          "correct": true,
+          "ms": 2446
+        },
+        {
+          "correct": true,
+          "ms": 2243
+        },
+        {
+          "correct": true,
+          "ms": 1949
+        },
+        {
+          "correct": true,
+          "ms": 3536
+        },
+        {
+          "correct": true,
+          "ms": 2296
+        }
+      ],
+      "tool_ms": [
+        1.0,
+        0.4,
+        0.3,
+        1.1,
+        0.5
+      ],
+      "median_tool_ms": 0.5,
+      "median_reply_ms": 2296,
+      "backend_tokens": 31183,
+      "backend_responses": 10
+    }
+  },
+  "live_click_test": {
+    "action": "Reveal",
+    "tool_ms": 83,
+    "crop_ms": 8.6,
+    "exact_match": true
+  }
+}

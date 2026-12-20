@@ -504,9 +504,10 @@ class CollapsibleActivity(QtWidgets.QWidget):
 
     def add_step(self, s: StepLog) -> None:
         self._steps.append(s)
-        short_m = "terra" if "terra" in s.model else "luna"
+        short_m = s.model
         acts = " → ".join(s.actions)
         lbl = QtWidgets.QLabel(f"{s.total_ms / 1000.0:.2f}s  ·  {short_m}/{s.view}  ·  {acts}")
+        lbl.setToolTip(f"{s.in_tokens:,} input ({s.cached_tokens:,} cached) · {s.out_tokens:,} output · {s.tier}")
         lbl.setProperty("role", "mono")
         lbl.setWordWrap(True)
         self.detail_lay.addWidget(lbl)
@@ -522,12 +523,14 @@ class CollapsibleActivity(QtWidgets.QWidget):
         arrow = "▾" if self._expanded else "▸"
         self.toggle_btn.setText(f"{arrow}  Live video · {cnt} {noun}")
 
-    def finish(self, total_s: float, aborted: bool = False) -> None:
+    def finish(self, total_s: float, aborted: bool = False, completed: bool = True) -> None:
         n = len(self._steps)
         noun = "action" if n == 1 else "actions"
-        verb = "Stopped after" if aborted else "Completed"
+        verb = "Stopped after" if aborted else ("Completed" if completed else "Incomplete after")
+        tokens = sum(s.in_tokens + s.out_tokens for s in self._steps)
+        usage = f" · {tokens:,} tokens" if tokens else ""
         arrow = "▾" if self._expanded else "▸"
-        self.toggle_btn.setText(f"{arrow}  {verb} {n} {noun} in {total_s:.2f}s")
+        self.toggle_btn.setText(f"{arrow}  {verb} {n} {noun} in {total_s:.2f}s{usage}")
 
     def _refresh_header(self, running: bool = False) -> None:
         n = len(self._steps)
@@ -668,7 +671,7 @@ class FloatingMiniBar(QtWidgets.QWidget):
 class _UiBridge(QtCore.QObject):
     add_reply = QtCore.pyqtSignal(str, str)
     step_msg = QtCore.pyqtSignal(object)
-    task_done = QtCore.pyqtSignal(float, bool)
+    task_done = QtCore.pyqtSignal(float, bool, bool)
     status_msg = QtCore.pyqtSignal(str, str)
     activity_msg = QtCore.pyqtSignal(str, str)
     voice_state = QtCore.pyqtSignal(bool)
@@ -1004,6 +1007,12 @@ class LiveDeskWindow(QtWidgets.QMainWindow):
 
         brow.addStretch()
 
+        self.live_usage = QtWidgets.QLabel()
+        self.live_usage.setProperty("role", "muted")
+        self.live_usage.setSizePolicy(QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Preferred)
+        self.live_usage.setVisible(False)
+        self.live_usage.setToolTip("Elapsed time and reported backend tokens. Voice and additional tools are billed separately.")
+        brow.addWidget(self.live_usage)
         self.waveform = SubtleWaveform(self.theme)
         self.waveform.setVisible(False)
         brow.addWidget(self.waveform)
@@ -1148,11 +1157,11 @@ class LiveDeskWindow(QtWidgets.QMainWindow):
         self._add_divider(g_vox)
         self.s_veager = self._add_combo_row(g_vox, "Speech eagerness", "How quickly GPT-Live 1.2 jumps in during pauses (high = snappiest)", SPEECH_EAGERNESS_LEVELS, self.cfg.speech_eagerness)
         self._add_divider(g_vox)
-        self.s_vback = self._add_combo_row(g_vox, "Voice tool backend", "Model handling live-video actions from GPT-Live 1.2 (gpt-6.1-terra = sharpest clicks)", VISION_MODELS, self.cfg.voice_backend_model, editable=True)
+        self.s_vback = self._add_combo_row(g_vox, "Voice tool backend", "Choose gpt-6-luna for lower cost or gpt-6.1-terra for dense screens.", VISION_MODELS, self.cfg.voice_backend_model, editable=True)
         self._add_divider(g_vox)
         self.sw_live_video = self._add_switch_row(
             g_vox, "Pure Live-Video Mode via WebRTC (gpt-live-1.2)",
-            "Streams live 3 FPS desktop video into GPT-Live 1.2 & executes direct actions with ZERO screenshot loop",
+            "Stream the desktop at 3 FPS. Live can inspect sharp regions on demand.",
             self.cfg.live_screen_video,
         )
         self._add_divider(g_vox)
@@ -1161,6 +1170,15 @@ class LiveDeskWindow(QtWidgets.QMainWindow):
             "Pauses mouse/typing within 160 ms when you speak and redirects the running task in-place",
             self.cfg.speech_interrupt,
         )
+
+        self._add_divider(g_vox)
+        self.s_standby = self._add_spin_row(g_vox, "Voice standby", "After 5–60 quiet seconds, pause inference until you speak. Wake-up can take longer.", 0, 60, 5, self.cfg.standby_s)
+        self.s_standby.setSpecialValueText("Off")
+        self.s_standby.setSuffix(" s")
+        self._add_divider(g_vox)
+        self.s_minutes = self._add_spin_row(g_vox, "Live time limit", "Disconnect after this many minutes, including reconnects.", 0, 240, 1, self.cfg.live_minutes)
+        self.s_minutes.setSpecialValueText("Off")
+        self.s_minutes.setSuffix(" min")
 
         # Capture & Precision
         self._add_section(col, "CAPTURE & LIMITS")
@@ -1171,7 +1189,10 @@ class LiveDeskWindow(QtWidgets.QMainWindow):
         self._add_divider(g_cap)
         self.s_qual = self._add_spin_row(g_cap, "JPEG quality", "Lower shrinks upload bytes; 55 is balanced", 40, 85, 5, self.cfg.jpeg_quality)
         self._add_divider(g_cap)
-        self.s_steps = self._add_spin_row(g_cap, "Max steps per task", "Safety cap on autonomous steps per command", 5, 80, 1, self.cfg.max_steps)
+        self.s_steps = self._add_spin_row(g_cap, "Max steps per task", "Limits typed turns or Live tool calls per delegation.", 5, 80, 1, self.cfg.max_steps)
+        self._add_divider(g_cap)
+        self.s_budget = self._add_spin_row(g_cap, "Typed task token limit", "Check reported input and output after each turn. A turn may exceed the limit.", 0, 1000000, 1000, self.cfg.token_budget)
+        self.s_budget.setSpecialValueText("Off")
         self._add_divider(g_cap)
         self.sw_auto_win = self._add_switch_row(g_cap, "Smart active-window auto-framing", "Crops focused windows for sharper precision and faster replies", self.cfg.auto_focus_window)
 
@@ -1616,6 +1637,9 @@ class LiveDeskWindow(QtWidgets.QMainWindow):
         c.window_width = self.s_win_w.value()
         c.jpeg_quality = self.s_qual.value()
         c.max_steps = self.s_steps.value()
+        c.token_budget = self.s_budget.value()
+        c.live_minutes = self.s_minutes.value()
+        c.standby_s = max(5, self.s_standby.value()) if self.s_standby.value() else 0
         c.auto_focus_window = self.sw_auto_win.isChecked()
         c.high_accuracy_mode = self.sw_high_acc.isChecked()
         c.speech_interrupt = self.sw_speech_int.isChecked()
@@ -1636,13 +1660,15 @@ class LiveDeskWindow(QtWidgets.QMainWindow):
     def _save_and_apply(self) -> None:
         c = self._sync_cfg()
         c.save()
+        restart_voice = self.voice and (self.voice.connected or self.voice.reconnecting)
+        if restart_voice:
+            self._toggle_voice()
         if self.engine is not None and not self._busy:
             self.engine.close()
             self.engine = None
         self.save_toast.setVisible(True)
         QtCore.QTimer.singleShot(2200, lambda: self.save_toast.setVisible(False))
-        if self.voice is not None and self.voice.connected:
-            self._toggle_voice()
+        if restart_voice:
             QtCore.QTimer.singleShot(450, self._toggle_voice)
 
     # ------------------------------------------------------------ Conversation UI
@@ -1755,6 +1781,7 @@ class LiveDeskWindow(QtWidgets.QMainWindow):
                 theme_id=c.theme,
                 cursor_style=c.cursor_style,
                 replace_system_cursor=c.replace_system_cursor,
+                token_budget=c.token_budget,
                 on_step=lambda s: self.bridge.step_msg.emit(s),
                 on_activity=lambda m, l: self.bridge.activity_msg.emit(m, l),
             )
@@ -1798,7 +1825,7 @@ class LiveDeskWindow(QtWidgets.QMainWindow):
             eng = self._ensure_engine()
             eng.reset_safety()
             rep = eng.run_task(task, max_steps=self.cfg.max_steps)
-            self.bridge.task_done.emit(rep.total_s, rep.aborted)
+            self.bridge.task_done.emit(rep.total_s, rep.aborted, rep.completed)
             self.bridge.add_reply.emit("LiveDesk", rep.summary)
             self.bridge.status_msg.emit(
                 "Listening" if (self.voice and self.voice.connected) else "Ready",
@@ -1806,7 +1833,7 @@ class LiveDeskWindow(QtWidgets.QMainWindow):
             )
             return rep.summary
         except Exception as e:
-            self.bridge.task_done.emit(0.0, True)
+            self.bridge.task_done.emit(0.0, True, False)
             self.bridge.add_reply.emit("Error", str(e))
             self.bridge.status_msg.emit("Error", self.theme.status_err)
             return f"Error: {e}"
@@ -1846,9 +1873,9 @@ class LiveDeskWindow(QtWidgets.QMainWindow):
         self._active_activity.add_step(s)
         self._scroll_chat_bottom()
 
-    def _on_task_done(self, total_s: float, aborted: bool) -> None:
+    def _on_task_done(self, total_s: float, aborted: bool, completed: bool) -> None:
         if self._active_activity is not None:
-            self._active_activity.finish(total_s, aborted=aborted)
+            self._active_activity.finish(total_s, aborted=aborted, completed=completed)
             self._active_activity = None
         self._set_busy_ui(False)
 
@@ -1882,7 +1909,7 @@ class LiveDeskWindow(QtWidgets.QMainWindow):
                     self.live_orb.set_state("listening", "Listening")
 
     def _toggle_voice(self) -> None:
-        if self.voice is not None and self.voice.connected:
+        if self.voice is not None and (self.voice.connected or self.voice.reconnecting):
             self.voice.stop()
             self.voice = None
             self._on_voice_ui(False)
@@ -1919,6 +1946,10 @@ class LiveDeskWindow(QtWidgets.QMainWindow):
                     live_screen_video=c.live_screen_video,
                     get_screen_frame=lambda: eng.get_live_video_frame(1024),
                     on_direct_tool=eng.exec_live_video_tool,
+                    on_live_task=eng.live_task_state,
+                    max_live_steps=c.max_steps,
+                    standby_s=c.standby_s,
+                    live_minutes=c.live_minutes,
                     on_video_state=eng.set_live_video_streaming,
                     on_run_task=self._run_desktop_task_sync,
                     on_draw_screen=eng.draw_on_screen,
@@ -1951,6 +1982,7 @@ class LiveDeskWindow(QtWidgets.QMainWindow):
     def _on_voice_ui(self, connected: bool) -> None:
         self.btn_voice.setEnabled(True)
         self.btn_voice.setText("  Live" if connected else "  Voice")
+        self.live_usage.setVisible(connected)
         self.waveform.setVisible(connected)
         self.btn_mute.setVisible(connected)
         self.mini_bar.set_voice(connected)
@@ -1981,7 +2013,9 @@ class LiveDeskWindow(QtWidgets.QMainWindow):
             self.engine.clear_screen_drawings()
 
     def _stop_now(self) -> None:
-        if self.engine:
+        if self.voice and self.voice.connected:
+            self.voice.stop_actions()
+        elif self.engine:
             self.engine.abort("Stopped")
         self._set_busy_ui(False)
         self._set_status("Stopped", self.theme.status_err)
@@ -1999,6 +2033,14 @@ class LiveDeskWindow(QtWidgets.QMainWindow):
         reconn = bool(self.voice and self.voice.reconnecting)
         mic = self.voice.mic_level if (conn and not reconn and not self._muted) else 0.0
         spk = self.voice.speaker_level if (conn and not reconn) else 0.0
+        if conn:
+            label = self.voice.usage_label
+            if self.live_usage.text() != label:
+                self.live_usage.setText(label)
+                self.live_usage.setToolTip(
+                    f"Backend · {self.voice.backend_input:,} input ({self.voice.backend_cached:,} cached) · "
+                    f"{self.voice.backend_output:,} output. Voice time and extra tools billed separately."
+                )
         self.waveform.set_state(conn and not reconn and not self._muted, mic)
         if self.live_orb.isVisible():
             self.live_orb.set_levels(mic, spk)

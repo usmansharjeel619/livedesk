@@ -7,7 +7,7 @@
 Talk or type. LiveDesk watches your screen, clicks and types for you, and draws on top of your display.
 It runs on Linux (X11) and Windows and works with OpenAI, Claude, Gemini, DeepSeek, or your existing CLI subscriptions.
 
-[Features](#features) · [Comparison with Skydive](#livedesk-vs-openai-skydive) · [Benchmarks](#benchmarks) · [Quick start](#quick-start) · [Architecture](#architecture)
+[Features](#features) · [Comparison with Skydive](#livedesk-vs-openai-skydive) · [Performance report](docs/performance.md) · [Benchmarks](#benchmarks) · [Quick start](#quick-start) · [Architecture](#architecture)
 
 </div>
 
@@ -15,7 +15,7 @@ It runs on Linux (X11) and Windows and works with OpenAI, Claude, Gemini, DeepSe
 
 ## Why LiveDesk
 
-OpenAI launched **Skydive** in December 2026. It is a ChatGPT feature for macOS that streams live video of your desktop to a model, so the model can act while it watches instead of waiting for a screenshot after every step. It is closed source, Mac-only, and tied to ChatGPT Pro plans.
+OpenAI launched **Skydive** in December 2026. It is a ChatGPT feature for macOS that streams live video of your desktop to a model, so the model can act while it watches instead of waiting for a screenshot after every step. OpenAI describes the Mac release and plan availability in its [Skydive announcement](https://openai.com/index/meet-skydive/).
 
 LiveDesk applies the same ideas, with these differences:
 
@@ -32,7 +32,7 @@ LiveDesk applies the same ideas, with these differences:
 | **Direct control** | Clicks, typing, shortcuts, scrolling, dragging, app launching, window tiling and clipboard, all through native X11 XTest or Win32 `SendInput`. |
 | **On-screen drawing** | Writes text, circles, arrows, boxes and underlines on a transparent overlay above every window, the same idea as Skydive's annotations. |
 | **Mid-task steering** | Say "wait, use 18 instead" while it works. It changes plan without restarting the task. |
-| **Exact screen reading** | `read_screen` reads small, stylized or distorted text from a sharp full-resolution capture, without touching your selection or clipboard. |
+| **Screen reading** | `read_screen` returns a sharp region directly to the Live backend when it fits. Large regions use a separate reader. Neither path changes the selection or clipboard. |
 | **Dual-model routing** | A fast model handles simple apps and keyboard-driven steps. A precise vision model handles dense web pages and recovers from missed clicks. |
 | **Self-verification** | Before it reports "done" it checks the result on screen, on disk or in the clipboard, and retries if the check fails. |
 | **Adaptive settling** | It waits only until the screen stops changing. Playing videos and spinners are detected and ignored so they don't stall each step. |
@@ -52,7 +52,7 @@ LiveDesk applies the same ideas, with these differences:
 
 ## LiveDesk vs. OpenAI Skydive
 
-Skydive figures come from OpenAI's launch post (December 14, 2026). OpenAI has not published a per-action latency in milliseconds, and we have not measured Skydive ourselves. LiveDesk figures were measured on Ubuntu with GNOME on X11 at 2560×1600, using the OpenAI API on the Fast tier. The raw results are in [`results/`](results).
+Skydive figures come from [OpenAI’s launch post](https://openai.com/index/meet-skydive/) (December 14, 2026). OpenAI has not published a per-action latency in milliseconds, and we have not measured Skydive ourselves. LiveDesk figures were measured on Ubuntu with GNOME on X11 at 2560×1600, using the OpenAI API on the Fast tier. The raw results are in [`results/`](results).
 
 ### Product and architecture
 
@@ -67,7 +67,7 @@ Skydive figures come from OpenAI's launch post (December 14, 2026). OpenAI has n
 | Stop instantly | Stop button, Esc twice, or shortcut | Stop button, Esc twice, taking over the mouse, or saying "stop" |
 | Mid-task correction | Yes | Yes (`steer_desktop_task`) |
 | Model choice | OpenAI (GPT-6.1 Terra) | OpenAI, Claude, Gemini, DeepSeek, or a CLI subscription |
-| Pricing | ChatGPT Pro plans (5–25 h/week, depending on plan) | Pay per API use, or use a subscription you already have |
+| Pricing | ChatGPT Pro and Business Premium at launch | Pay per API use, or use a subscription you already have |
 | Self-hostable and auditable | No | Yes |
 
 ### Speed
@@ -89,11 +89,33 @@ Skydive figures come from OpenAI's launch post (December 14, 2026). OpenAI has n
 | 4-task real-app suite (`real_tests`) | — | **4 / 4 passed and verified** |
 | 16×16 blue-square grid, 20 s | — | 66 clicks/min at 57.9% hit rate (`gpt-6-luna`); 45 clicks/min at 62.5% (`gpt-6.1-terra`) |
 
-**Summary.** Skydive's own model and inference servers react to the screen faster than anything you can build on today's public APIs. The model's thinking time is the part LiveDesk cannot remove. LiveDesk makes up the difference elsewhere. Capture, input, settling and connections add almost nothing, so short real-world tasks finish in a few seconds. It runs on platforms Skydive does not support, it works with any provider, and all of it is open.
+These figures use different tasks and hardware. They cannot establish a head-to-head speed or accuracy ranking.
 
 ## Benchmarks
 
-### Complex real-desktop suite: `python -m livedesk.complex_tests`
+### December 20 performance update
+
+The [test report](docs/performance.md) compares the original release with this update on an isolated Linux display. The [raw results](results/performance-20261220.json) include intermediate runs and failures.
+
+| Check | Original | Updated |
+|---|---:|---:|
+| Exact window switch, median time to verified focus | 385.5 ms | **7.4 ms** |
+| Three typed tasks, total time including failed attempts | 28.61 s | **11.59 s** |
+| Typed checks passed | 1/3 | **3/3** |
+| Reported tokens across those tasks | 44,818 | **25,883** |
+| Live card reading, median time to written reply | 4.00 s | **3.25 s** |
+
+Exact window switches run locally when the title or app class uniquely matches a window. The **52×** speedup applies to that operation. The other tests still rely on model calls. Small samples and changing API latency limit how far these numbers generalize.
+
+### Usage controls
+
+Under **Models & Voice**, choose a Live backend, set a session time limit or enable standby. Standby resumes on speech and can delay the first reply. **Capture & Limits** caps typed turns and Live tool calls per delegation. An optional typed token limit checks reported usage before the next turn. One turn can exceed it. The CLI also supports `--token-budget`.
+
+The activity panel shows task tokens. Hover over a step to see cached input. During Live, hover over the elapsed time to see the backend breakdown. Voice duration, separate screen reads and other provider charges are outside this counter. See [OpenAI pricing](https://developers.openai.com/api/docs/pricing).
+
+### Earlier results from the original release
+
+#### Complex real-desktop suite: `python -m livedesk.complex_tests`
 
 | # | Task | Result | Time | Steps |
 |---|---|---|---:|---:|
@@ -111,7 +133,7 @@ Skydive figures come from OpenAI's launch post (December 14, 2026). OpenAI has n
 
 Subscription backends were also checked on the same suite. Claude Code (`haiku`) passed task 3 in 11.7 s, and Codex CLI passed task 9 in 14.1 s.
 
-### Everyday tasks: latest run
+#### Everyday tasks
 
 | Command | Time | Steps |
 |---|---:|---:|
@@ -186,7 +208,7 @@ python -m livedesk.agent --provider claude_code --model haiku "Describe what is 
 | `livedesk/overlay.py`, `livedesk/cursor_art.py`, `livedesk/live_orb.py` | Overlay process, AI cursor, Live orb |
 | `livedesk/app.py`, `livedesk/themes.py` | PyQt5 desktop app |
 
-Diagnostics are written to `~/.livedesk/live.log`: connection timing, what the voice model heard, each tool call, and per-step latency.
+Diagnostics in `~/.livedesk/live.log` include connection timing, transcript lengths, tool names, reported usage and step latency. Older log files may contain verbatim transcripts or action arguments.
 
 ## Safety
 

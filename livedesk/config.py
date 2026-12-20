@@ -120,6 +120,9 @@ class LiveDeskConfig:
     high_accuracy_mode: bool = True       # Precision zoom recovery + pre-done verification gate
     speech_interrupt: bool = True         # Mid-stream speech barge-in & live task steering
     max_steps: int = 40
+    live_minutes: int = 0                # Optional connection limit, including reconnects
+    standby_s: int = 0                   # Optional GPT-Live WebRTC standby (5..60 s)
+    token_budget: int = 0                # Stop before another typed turn after this many tokens
     theme: str = "graphite"               # "graphite" | "paper" | "midnight"
     cursor_style: str = "skydive"         # "skydive" | "porcelain" | "precision"
     replace_system_cursor: bool = True    # Hide OS pointer & show refined AI cursor while active

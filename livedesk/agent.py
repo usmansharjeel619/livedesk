@@ -22,7 +22,7 @@ def load_key(path: str | None) -> str:
 
 
 def print_step(s: StepLog) -> None:
-    short_m = "terra" if "terra" in s.model else "luna"
+    short_m = s.model
     acts = " -> ".join(s.actions)
     print(
         f"  s{s.step:2d}  {s.total_ms:5.0f} ms "
@@ -45,6 +45,7 @@ def main() -> None:
     ap.add_argument("--window-width", type=int, default=800, help="Active-window crop max width")
     ap.add_argument("--quality", type=int, default=62, help="JPEG quality")
     ap.add_argument("--max-steps", type=int, default=20)
+    ap.add_argument("--token-budget", type=int, help="Stop before another step after this many reported tokens (0 disables)")
     ap.add_argument("--no-focus-window", action="store_true", help="Always send full desktop")
     ap.add_argument("--no-overlay", action="store_true", help="Disable click-through HUD & ripples")
     ap.add_argument("--no-safety", action="store_true", help="Disable mouse-move / double-Esc kill switch")
@@ -74,6 +75,7 @@ def main() -> None:
         confirm_risky=not args.no_confirm,
         auto_focus_window=not args.no_focus_window,
         on_step=print_step,
+        token_budget=cfg.token_budget if args.token_budget is None else max(0, args.token_budget),
     )
 
     engine.warmup()

@@ -513,8 +513,10 @@ class WinDesktopWM:
             return None
         scored.sort(key=lambda item: (item[0], item[1]))
         target = scored[0][2]
-        self.activate_wid(target.wid)
-        return self.active_window() or target
+        if not self.activate_wid(target.wid):
+            return None
+        active = self.active_window()
+        return active if active and active.wid == target.wid else None
 
     def tile_window(self, wid: int, side: str) -> bool:
         wx, wy, ww, wh = self._work_area()
