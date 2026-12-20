@@ -1,19 +1,38 @@
-"""Cross-platform backend selector (Linux X11 vs Windows Win32)."""
+"""Cross-platform backend selector (Linux X11/Wayland, Windows Win32, macOS)."""
 from __future__ import annotations
 
+import os
 import sys
 
 IS_WINDOWS = sys.platform == "win32"
+IS_MACOS = sys.platform == "darwin"
+IS_WAYLAND = (
+    not IS_WINDOWS
+    and not IS_MACOS
+    and (os.environ.get("XDG_SESSION_TYPE", "").lower() == "wayland" or bool(os.environ.get("WAYLAND_DISPLAY")))
+    and not os.environ.get("DISPLAY")
+)
 
 
 def platform_label() -> str:
-    return "Windows Win32" if IS_WINDOWS else "Linux X11"
+    if IS_WINDOWS:
+        return "Windows Win32"
+    if IS_MACOS:
+        return "macOS"
+    if IS_WAYLAND:
+        return "Linux Wayland"
+    return "Linux X11"
 
 
 def create_desktop_wm():
     if IS_WINDOWS:
         from .platform_win import WinDesktopWM
         return WinDesktopWM()
+    if IS_WAYLAND:
+        raise RuntimeError(
+            "Pure Wayland without XWayland detected. Run inside an X11/XWayland session "
+            "(DISPLAY set) until PipeWire + libei portal support is enabled."
+        )
     from .desktop import DesktopWM
     return DesktopWM()
 

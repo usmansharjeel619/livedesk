@@ -28,15 +28,19 @@ LiveDesk applies the same ideas, with these differences:
 
 | | |
 |---|---|
-| **Live voice and video** | Full-duplex voice through `gpt-live-1.2` over WebRTC, with your screen streamed as live video. You can interrupt it mid-sentence. |
-| **Direct control** | Clicks, typing, shortcuts, scrolling, dragging, app launching, window tiling and clipboard, all through native X11 XTest or Win32 `SendInput`. |
+| **Live voice and video** | Full-duplex `gpt-live-1.2` over WebRTC (with live desktop video & barge-in) **or** 100% free **Local Voice mode** (`faster-whisper` offline STT + your Codex/Claude/Gemini subscription + local TTS, $0 API credits). |
+| **Direct control** | Clicks, typing, shortcuts, scrolling, dragging, app launching, tab-first browser opening, graceful window closing (`close_window`), window tiling and clipboard, all through native X11 XTest/EWMH or Win32 `SendInput`. |
 | **On-screen drawing** | Writes text, circles, arrows, boxes and underlines on a transparent overlay above every window, the same idea as Skydive's annotations. |
 | **Mid-task steering** | Say "wait, use 18 instead" while it works. It changes plan without restarting the task. |
 | **Screen reading** | `read_screen` returns a sharp region directly to the Live backend when it fits. Large regions use a separate reader. Neither path changes the selection or clipboard. |
 | **Dual-model routing** | A fast model handles simple apps and keyboard-driven steps. A precise vision model handles dense web pages and recovers from missed clicks. |
 | **Self-verification** | Before it reports "done" it checks the result on screen, on disk or in the clipboard, and retries if the check fails. |
 | **Adaptive settling** | It waits only until the screen stops changing. Playing videos and spinners are detected and ignored so they don't stall each step. |
-| **Desktop app** | A PyQt5 studio with three themes, a floating mini-bar, an animated always-on-top Live orb, and a custom AI cursor. |
+| **Ambient Skydive UI** | No chatbot window. Launches as a sleek always-on-top floating command capsule (640×60 px) with an ephemeral status/result chip, top-center animated Live orb, visible Quit (`×` / `Ctrl+Q`) and tuck (`−`) controls, global hotkeys (`Ctrl+Shift+Space`, `Alt+Shift+L`), system tray, and on-demand Preferences sheet. |
+| **Native text & icon grounding** | Warm in-process `libtesseract.so.5` + lazy ONNX `RapidOCR` fallback + OpenCV checkbox/input/icon refinement (`click_text`, `fill_text`, `find_icon`) and semantic action memory in history (`click(x,y ["Overdue"])`). |
+| **Chrome DOM Bridge** | Optional MV3 Chrome extension (`chrome_extension/`) + automatic local CDP fallback for ~3 ms zero-image semantic browser control (`dom_click`, `dom_fill`, `dom_select`, `dom_read`) across buttons, selects, radios, and forms. |
+| **Local macro replay cache** | Automatically caches safe, coordinate-free verified workflows in `~/.livedesk/macros.json` and replays repeats locally in milliseconds at **0 model tokens**. |
+| **Audio & multi-monitor polish** | Microphone input picker with automatic low-gain warning, `↑`/`↓` dock command history, auto-tuck dock during Live voice, and multi-monitor display selection. |
 
 ### Supported models and providers
 
@@ -44,7 +48,7 @@ LiveDesk applies the same ideas, with these differences:
 |---|---|---|
 | OpenAI API | Persistent Responses WebSocket (Fast tier) | `gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6.3-astra` |
 | OpenAI GPT-Live | WebRTC voice and live video | `gpt-live-1.2` |
-| Codex subscription | `codex` CLI | Your Codex plan |
+| Codex subscription | Warm persistent `codex app-server` JSON-RPC (with `codex exec` fallback) | Your Codex plan (`gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.1-sol`) |
 | Claude Code subscription | Warm `claude -p --input-format stream-json` | `sonnet`, `haiku`, `opus` |
 | Gemini subscription | `gemini` / `agy` CLI | Your Google plan |
 | Gemini API | REST | `gemini-2.5-flash`, `gemini-2.5-pro` |
@@ -62,7 +66,7 @@ Skydive figures come from [OpenAI’s launch post](https://openai.com/index/meet
 | Operating systems | macOS | **Linux (X11), Windows 10/11** |
 | How the model sees the screen | Continuous live video | Live video in voice mode (WebRTC, `gpt-live-1.2`). In text mode, change-aware frames are sent at each step. |
 | Voice | Audio tokens streamed into the model | Full-duplex `gpt-live-1.2` over WebRTC, with barge-in |
-| Text input | Yes | Yes (studio composer and floating mini-bar) |
+| Text input | Yes | Yes (ambient floating command dock, no chatbot window; `Ctrl+Shift+Space`) |
 | Drawing on screen | Yes | Yes (text, circle, box, arrow, underline) |
 | Stop instantly | Stop button, Esc twice, or shortcut | Stop button, Esc twice, taking over the mouse, or saying "stop" |
 | Mid-task correction | Yes | Yes (`steer_desktop_task`) |
@@ -168,6 +172,15 @@ run_windows.bat
 
 Add your key in **Models & Voice**. It is stored in `~/.livedesk/config.json` with file mode `0600`. You can also set `OPENAI_API_KEY`, `GEMINI_API_KEY` or `DEEPSEEK_API_KEY`. CLI subscriptions (`codex`, `claude`, `gemini`) are detected automatically.
 
+### Optional: Chrome DOM Bridge (3 ms zero-image browser control)
+
+1. Open `chrome://extensions` in Google Chrome.
+2. Enable **Developer mode** (top right).
+3. Click **Load unpacked** and select this repository's `chrome_extension/` folder (you can also copy its exact path from **Preferences → Limits & Speed**).
+4. Optional: enable **Allow access to file URLs** on the extension card if you test local HTML files.
+
+LiveDesk listens strictly on `127.0.0.1:18765` (rejecting non-extension origins with HTTP 403) and also supports Chrome launched with a local `--remote-debugging-port=9222` fallback.
+
 ### Command line
 
 ```bash
@@ -200,13 +213,16 @@ python -m livedesk.agent --provider claude_code --model haiku "Describe what is 
 | File | Role |
 |---|---|
 | `livedesk/skydive.py` | Task engine: model routing, batched tool calls, settling, verification and steering |
-| `livedesk/voice.py`, `livedesk/audio.py` | GPT-Live WebRTC session, mic and speaker, barge-in, session log |
+| `livedesk/voice.py`, `livedesk/local_voice.py`, `livedesk/audio.py` | GPT-Live WebRTC session, $0-API local Whisper voice session, mic picker and speaker I/O, barge-in, session log |
 | `livedesk/screen.py` | XShm capture, change detection, masking of animated regions, crops |
 | `livedesk/executor.py`, `livedesk/desktop.py` | X11 input, window management, clipboard, safety kill switch |
 | `livedesk/platform_win.py` | Windows capture, input and window backend |
 | `livedesk/backends.py` | Claude Code, Codex, Gemini CLI, Gemini API and DeepSeek adapters |
+| `livedesk/grounding.py`, `livedesk/a11y.py` | Warm in-process `libtesseract.so.5`, lazy ONNX `RapidOCR`, OpenCV checkbox/icon grounder, active-window AT-SPI2 helper |
+| `livedesk/dom_bridge.py`, `chrome_extension/` | Loopback Chrome DOM Bridge (MV3 extension + local CDP fallback) for ~3 ms zero-image browser actions |
+| `livedesk/macros.py` | Safe deterministic local macro replay cache (`~/.livedesk/macros.json`, 0 tokens on repeat) |
 | `livedesk/overlay.py`, `livedesk/cursor_art.py`, `livedesk/live_orb.py` | Overlay process, AI cursor, Live orb |
-| `livedesk/app.py`, `livedesk/themes.py` | PyQt5 desktop app |
+| `livedesk/app.py`, `livedesk/themes.py` | Ambient floating Skydive dock, HUD toast, tray, global hotkeys, Preferences sheet |
 
 Diagnostics in `~/.livedesk/live.log` include connection timing, transcript lengths, tool names, reported usage and step latency. Older log files may contain verbatim transcripts or action arguments.
 

@@ -275,6 +275,43 @@ def build_qss(t: Theme) -> str:
         border: 1px solid {t.border_strong};
         border-radius: 26px;
     }}
+    QFrame#HudToastFrame {{
+        background-color: {t.surface};
+        border: 1px solid {t.border_strong};
+        border-radius: 14px;
+    }}
+    QDialog#SettingsDialog {{
+        background-color: {t.bg};
+        color: {t.text};
+    }}
+    QPushButton[role="tab"] {{
+        background: transparent;
+        color: {t.text_secondary};
+        border: none;
+        border-radius: 8px;
+        padding: 7px 14px;
+        font-size: 12.5px;
+        font-weight: 500;
+    }}
+    QPushButton[role="tab"]:hover {{
+        background-color: {t.surface_hover};
+        color: {t.text};
+    }}
+    QPushButton[role="tab"][active="true"] {{
+        background-color: {t.surface_alt};
+        color: {t.text};
+        font-weight: 600;
+    }}
+    QPushButton[variant="circle_danger"] {{
+        background-color: {t.status_err};
+        color: #ffffff;
+        border: none;
+        border-radius: 17px;
+        padding: 0px;
+    }}
+    QPushButton[variant="circle_danger"]:hover {{
+        background-color: #dc2626;
+    }}
 
     /* Typography */
     QLabel {{ background: transparent; color: {t.text}; }}

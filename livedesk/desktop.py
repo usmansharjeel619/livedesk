@@ -173,6 +173,7 @@ class DesktopWM:
         self.atom_state_hidden = self.x11.XInternAtom(self.dpy, b"_NET_WM_STATE_HIDDEN", 0)
         self.atom_state_max_h = self.x11.XInternAtom(self.dpy, b"_NET_WM_STATE_MAXIMIZED_HORZ", 0)
         self.atom_state_max_v = self.x11.XInternAtom(self.dpy, b"_NET_WM_STATE_MAXIMIZED_VERT", 0)
+        self.atom_pid = self.x11.XInternAtom(self.dpy, b"_NET_WM_PID", 0)
         self.atom_moveresize = self.x11.XInternAtom(self.dpy, b"_NET_MOVERESIZE_WINDOW", 0)
         self.atom_close = self.x11.XInternAtom(self.dpy, b"_NET_CLOSE_WINDOW", 0)
         self._lock = threading.Lock()
@@ -380,6 +381,24 @@ class DesktopWM:
         time.sleep(0.035)
         return True
 
+    def _window_pid(self, wid: int) -> int:
+        with self._lock:
+            vals = self._get_ulongs(wid, self.atom_pid, 2)
+            return int(vals[0]) if vals else 0
+
+    def _is_self_window(self, w: WindowInfo) -> bool:
+        import os
+        tl, cl = w.title.lower(), w.wm_class.lower()
+        if "livedesk" in tl or "livedesk" in cl:
+            return True
+        try:
+            pid = self._window_pid(w.wid)
+            if pid and pid == os.getpid():
+                return True
+        except Exception:
+            pass
+        return False
+
     def close_window(self, wid: int) -> None:
         ev = _XClientMessageEvent()
         ev.type = 33
@@ -394,10 +413,95 @@ class DesktopWM:
             self.x11.XSendEvent(self.dpy, self.root, 0, (1 << 20) | (1 << 19), ctypes.byref(ev))
             self.x11.XFlush(self.dpy)
 
+    def close_windows_by_query(self, title: str = "", all_matching: bool = False) -> tuple[bool, str]:
+        """Gracefully close matching window(s) via EWMH _NET_CLOSE_WINDOW (never closes LiveDesk)."""
+        q = (title or "").strip().lower()
+        wins = [w for w in self.list_windows() if not self._is_self_window(w)]
+        if not wins:
+            return False, "No open windows to close"
+
+        if not q or q in ("active", "current", "this", "window", "this window", "active window", "current window"):
+            aw = self.active_window()
+            if aw and not self._is_self_window(aw):
+                targets = [aw]
+            else:
+                targets = [wins[0]]
+        else:
+            alias_terms: dict[str, tuple[str, ...]] = {
+                "chrome": ("google-chrome", "chrome", "chromium"),
+                "google chrome": ("google-chrome", "chrome", "chromium"),
+                "browser": ("google-chrome", "chrome", "chromium", "firefox", "brave", "msedge"),
+                "firefox": ("firefox",),
+                "calculator": ("gnome-calculator", "calculator"),
+                "calc": ("gnome-calculator", "calculator"),
+                "editor": ("texteditor", "text-editor", "gedit", "code"),
+                "text editor": ("texteditor", "text-editor", "gedit"),
+                "terminal": ("terminal", "gnome-terminal", "konsole", "alacritty", "kitty"),
+                "files": ("nautilus", "files"),
+                "vscode": ("code", "visual studio code"),
+                "vs code": ("code", "visual studio code"),
+            }
+            terms = alias_terms.get(q, (q,))
+            matched = [
+                w for w in wins
+                if any(t in w.title.lower() or t in w.wm_class.lower() for t in terms)
+            ]
+            if not matched:
+                return False, f"No open window matching '{title}'"
+            targets = matched if all_matching else [matched[0]]
+
+        target_wids = [w.wid for w in targets]
+        for w in targets:
+            self.close_window(w.wid)
+
+        # Wait up to 0.7s for targeted windows to disappear; retry once with activation if stubborn
+        deadline = time.perf_counter() + 0.55
+        remaining = set(target_wids)
+        while remaining and time.perf_counter() < deadline:
+            cur_wids = {w.wid for w in self.list_windows()}
+            remaining &= cur_wids
+            if not remaining:
+                break
+            time.sleep(0.03)
+
+        if remaining:
+            for wid in list(remaining):
+                self.activate_wid(wid, wait_s=0.12)
+                self.close_window(wid)
+            deadline2 = time.perf_counter() + 0.45
+            while remaining and time.perf_counter() < deadline2:
+                cur_wids = {w.wid for w in self.list_windows()}
+                remaining &= cur_wids
+                if not remaining:
+                    break
+                time.sleep(0.03)
+
+        closed = [w for w in targets if w.wid not in remaining]
+        self.spawned_wids = [wid for wid in self.spawned_wids if wid not in (set(target_wids) - remaining)]
+        if not closed:
+            return False, f"Window(s) did not close (may have an unsaved-changes prompt)"
+        names = ", ".join(f"'{w.title[:32]}'" for w in closed[:4])
+        extra = f" (+{len(remaining)} still open)" if remaining else ""
+        return True, f"closed {len(closed)} window(s): {names}{extra}"
+
     def close_spawned(self) -> None:
         for wid in list(self.spawned_wids):
             self.close_window(wid)
         self.spawned_wids.clear()
+
+    def _find_browser_windows(self, exe: str) -> list[WindowInfo]:
+        e = exe.lower()
+        if "chrome" in e or "chromium" in e:
+            keys = ("google-chrome", "chrome", "chromium")
+        elif "firefox" in e:
+            keys = ("firefox",)
+        else:
+            keys = (e,)
+        return [
+            w for w in self.list_windows()
+            if not self._is_self_window(w)
+            and any(k in w.wm_class.lower() or k in w.title.lower() for k in keys)
+        ]
 
     # ---- smart app & URL launching ---------------------------------------
     def open_app(self, app: str, args: str = "", timeout_s: float = 4.0) -> tuple[bool, str, WindowInfo | None]:
@@ -409,6 +513,16 @@ class DesktopWM:
         if not shutil.which(cmd[0]):
             return False, f"app '{cmd[0]}' not installed", None
 
+        # If a browser is already open and caller didn't request --new-window or specific args,
+        # focus the existing window instead of spawning duplicate browser windows.
+        if cmd[0] in ("google-chrome", "chromium", "firefox") and not args.strip():
+            existing = self._find_browser_windows(cmd[0])
+            if existing:
+                win = existing[0]
+                self.activate_wid(win.wid, wait_s=0.2)
+                refreshed = self.active_window() or win
+                return True, f"focused existing '{refreshed.title}'", refreshed
+
         before = {w.wid for w in self.list_windows()}
         subprocess.Popen(
             cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
@@ -421,12 +535,12 @@ class DesktopWM:
             if added:
                 new_win = added[0]
                 break
-            time.sleep(0.03)
+            time.sleep(0.015)
 
         if new_win:
             self.spawned_wids.append(new_win.wid)
-            self.activate_wid(new_win.wid, wait_s=0.2)
-            time.sleep(0.05)
+            self.activate_wid(new_win.wid, wait_s=0.18)
+            time.sleep(0.025)
             refreshed = self.active_window() or new_win
             return True, f"opened '{refreshed.title}' ({refreshed.w}x{refreshed.h})", refreshed
 
@@ -436,12 +550,59 @@ class DesktopWM:
             return True, f"focused '{aw.title}'", aw
         return True, f"launched {cmd[0]}", None
 
-    def open_url(self, url: str, browser: str = "google-chrome", timeout_s: float = 4.5) -> tuple[bool, str, WindowInfo | None]:
-        u = url.strip()
-        if not u.startswith(("http://", "https://", "file://")):
-            u = "https://" + u
+    def open_url(
+        self,
+        url: str,
+        browser: str = "google-chrome",
+        timeout_s: float = 4.5,
+        new_window: bool = False,
+    ) -> tuple[bool, str, WindowInfo | None]:
+        """Open URL as a new tab in the existing browser window (or a new window only if requested)."""
+        import os
+        from pathlib import Path
+        raw = (url or "").strip()
+        if not raw or raw.lower() in ("newtab", "new tab", "about:blank", "chrome://newtab"):
+            u = "chrome://newtab" if "chrome" in browser.lower() else "about:blank"
+        elif not raw.startswith(("http://", "https://", "file://", "chrome://", "about:")):
+            u = "https://" + raw
+        else:
+            u = raw
         exe = browser if shutil.which(browser) else ("firefox" if shutil.which("firefox") else "xdg-open")
-        cmd = [exe, "--new-window", u] if exe in ("google-chrome", "firefox", "chromium") else [exe, u]
+        extra_flags: list[str] = []
+        if exe in ("google-chrome", "chromium") and os.environ.get("LIVEDESK_LOAD_CHROME_EXT") == "1":
+            ext_dir = Path(__file__).resolve().parent.parent / "chrome_extension"
+            if (ext_dir / "manifest.json").is_file():
+                extra_flags.extend([
+                    f"--disable-extensions-except={ext_dir}",
+                    f"--load-extension={ext_dir}",
+                ])
+
+        existing = self._find_browser_windows(exe) if exe in ("google-chrome", "firefox", "chromium") else []
+
+        # Default behavior: open as a NEW TAB inside the existing browser window (NOT a new window!)
+        if existing and not new_window and exe in ("google-chrome", "firefox", "chromium"):
+            target_win = existing[0]
+            prev_title = target_win.title
+            self.activate_wid(target_win.wid, wait_s=0.18)
+            cmd = [exe, *extra_flags, u]
+            subprocess.Popen(
+                cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+            )
+            t_load = time.perf_counter() + 1.2
+            refreshed = target_win
+            while time.perf_counter() < t_load:
+                aw = self.active_window()
+                if aw and aw.wid == target_win.wid:
+                    refreshed = aw
+                    if aw.title and aw.title != prev_title and not aw.title.lower().startswith("untitled"):
+                        time.sleep(0.10)
+                        break
+                time.sleep(0.025)
+            return True, f"opened new tab in '{refreshed.title}'", refreshed
+
+        # No existing browser window yet (or caller explicitly asked for a new window)
+        win_flags = ["--new-window"] if (new_window and exe in ("google-chrome", "firefox", "chromium")) else []
+        cmd = [exe, *win_flags, *extra_flags, u] if exe in ("google-chrome", "firefox", "chromium") else [exe, u]
         before = {w.wid for w in self.list_windows()}
         subprocess.Popen(
             cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
@@ -454,11 +615,11 @@ class DesktopWM:
             if added:
                 new_win = added[0]
                 break
-            time.sleep(0.04)
+            time.sleep(0.015)
         if new_win:
             self.spawned_wids.append(new_win.wid)
-            self.activate_wid(new_win.wid, wait_s=0.2)
-            t_load = time.perf_counter() + 1.2
+            self.activate_wid(new_win.wid, wait_s=0.18)
+            t_load = time.perf_counter() + 1.0
             refreshed = new_win
             while time.perf_counter() < t_load:
                 aw = self.active_window()
@@ -466,9 +627,9 @@ class DesktopWM:
                     refreshed = aw
                     tl = aw.title.lower()
                     if tl and not tl.startswith(("untitled", "new tab", "about:blank")):
-                        time.sleep(0.08)
+                        time.sleep(0.11)
                         break
-                time.sleep(0.035)
+                time.sleep(0.015)
             return True, f"opened URL in '{refreshed.title}'", refreshed
         return True, f"opened URL {u}", self.active_window()
 
@@ -572,9 +733,9 @@ def _run_clipboard_server() -> None:
                     print(json.dumps({"ok": True, "text": txt}), flush=True)
                 except Exception:
                     print(json.dumps({"ok": True, "text": ""}), flush=True)
-        root.after(8, poll)
+        root.after(2, poll)
 
-    root.after(8, poll)
+    root.after(2, poll)
     root.mainloop()
 
 

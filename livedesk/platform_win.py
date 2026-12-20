@@ -539,6 +539,26 @@ class WinDesktopWM:
     def close_window(self, wid: int) -> None:
         self._user32.PostMessageW(wid, 0x0010, 0, 0)  # WM_CLOSE
 
+    def close_windows_by_query(self, title: str = "", all_matching: bool = False) -> tuple[bool, str]:
+        q = (title or "").strip().lower()
+        wins = [w for w in self.list_windows() if "livedesk" not in w.title.lower() and "livedesk" not in w.wm_class.lower()]
+        if not wins:
+            return False, "No open windows to close"
+        if not q or q in ("active", "current", "this", "window", "this window"):
+            aw = self.active_window()
+            targets = [aw] if (aw and "livedesk" not in aw.title.lower()) else [wins[0]]
+        else:
+            terms = ("chrome", "google chrome") if q in ("chrome", "google chrome") else (q,)
+            matched = [w for w in wins if any(t in w.title.lower() or t in w.wm_class.lower() for t in terms)]
+            if not matched:
+                return False, f"No open window matching '{title}'"
+            targets = matched if all_matching else [matched[0]]
+        for w in targets:
+            self.close_window(w.wid)
+        time.sleep(0.25)
+        names = ", ".join(f"'{w.title[:32]}'" for w in targets[:4])
+        return True, f"closed {len(targets)} window(s): {names}"
+
     def close_spawned(self) -> None:
         for wid in list(self.spawned_wids):
             self.close_window(wid)
@@ -594,16 +614,21 @@ class WinDesktopWM:
             return True, f"opened '{refreshed.title}' ({refreshed.w}x{refreshed.h})", refreshed
         return True, f"launched {cmd[0]}", self.active_window()
 
-    def open_url(self, url: str, timeout_s: float = 4.5) -> tuple[bool, str, WindowInfo | None]:
-        u = url.strip()
-        if not u.startswith(("http://", "https://", "file://")):
-            u = "https://" + u
+    def open_url(self, url: str, timeout_s: float = 4.5, new_window: bool = False) -> tuple[bool, str, WindowInfo | None]:
+        raw = (url or "").strip()
+        if not raw or raw.lower() in ("newtab", "new tab", "about:blank", "chrome://newtab"):
+            u = "chrome://newtab"
+        elif not raw.startswith(("http://", "https://", "file://", "chrome://", "about:")):
+            u = "https://" + raw
+        else:
+            u = raw
         before = {w.wid for w in self.list_windows()}
         browser = self._find_browser()
         if browser:
-            subprocess.Popen([browser, "--new-window", u], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            cmd = [browser, "--new-window", u] if new_window else [browser, u]
+            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         else:
-            webbrowser.open_new(u)
+            webbrowser.open_new(u) if new_window else webbrowser.open_new_tab(u)
 
         deadline = time.perf_counter() + timeout_s
         new_win: WindowInfo | None = None

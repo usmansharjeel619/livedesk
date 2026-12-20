@@ -344,14 +344,14 @@ class Executor:
                     continue
                 if need_shift:
                     self._x11.key_event(self._x11.shift_kc, True)
-                    time.sleep(0.003)
+                    time.sleep(0.0015)
                 self._x11.key_event(kc, True)
-                time.sleep(0.002)
+                time.sleep(0.001)
                 self._x11.key_event(kc, False)
                 if need_shift:
-                    time.sleep(0.002)
+                    time.sleep(0.001)
                     self._x11.key_event(self._x11.shift_kc, False)
-                time.sleep(0.002)
+                time.sleep(0.001)
             return
         # Fallback for non-ASCII Unicode
         subprocess.run(["xdotool", "type", "--delay", "4", "--", text], check=True, capture_output=True)

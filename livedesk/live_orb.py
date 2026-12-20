@@ -42,7 +42,9 @@ class LiveOrbWidget(QtWidgets.QWidget):
     stop_task = QtCore.pyqtSignal()
     clear_drawings = QtCore.pyqtSignal()
     open_studio = QtCore.pyqtSignal()
+    open_settings = QtCore.pyqtSignal()
     disconnect_live = QtCore.pyqtSignal()
+    quit_app = QtCore.pyqtSignal()
 
     def __init__(self, theme: Theme | None = None, parent=None):
         super().__init__(parent)
@@ -68,7 +70,7 @@ class LiveOrbWidget(QtWidgets.QWidget):
         self.setAttribute(QtCore.Qt.WA_ShowWithoutActivating, True)
         self.setMouseTracking(True)
         self.setCursor(QtCore.Qt.PointingHandCursor)
-        self.setToolTip("LiveDesk Live · Click: Mute · Double-click: Studio · Right-click: Menu · Drag: Move")
+        self.setToolTip("LiveDesk Live · Click: Mute · Double-click: Command Bar · Right-click: Menu · Drag: Move")
         self.setFixedSize(176, 128)
 
         self._timer = QtCore.QTimer(self)
@@ -416,8 +418,11 @@ class LiveOrbWidget(QtWidgets.QWidget):
         m_stop = menu.addAction("Stop Current Task")
         m_clear = menu.addAction("Clear Screen Drawings")
         menu.addSeparator()
-        m_open = menu.addAction("Open LiveDesk Studio")
+        m_open = menu.addAction("Show Command Bar")
+        m_prefs = menu.addAction("Preferences...")
         m_disc = menu.addAction("Disconnect Live Voice")
+        menu.addSeparator()
+        m_quit = menu.addAction("Quit LiveDesk")
 
         chosen = menu.exec_(gpos)
         if chosen == m_mute:
@@ -428,5 +433,9 @@ class LiveOrbWidget(QtWidgets.QWidget):
             self.clear_drawings.emit()
         elif chosen == m_open:
             self.open_studio.emit()
+        elif chosen == m_prefs:
+            self.open_settings.emit()
         elif chosen == m_disc:
             self.disconnect_live.emit()
+        elif chosen == m_quit:
+            self.quit_app.emit()

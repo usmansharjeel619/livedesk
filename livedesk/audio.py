@@ -9,6 +9,7 @@ Automatically chooses the best available backend:
 from __future__ import annotations
 
 import queue
+import re
 import shutil
 import subprocess
 import threading
@@ -16,6 +17,77 @@ import time
 from typing import Callable
 
 import numpy as np
+
+
+def list_input_devices() -> list[tuple[str, str, int, bool]]:
+    """Return available real microphones: [(device_id, label, volume_pct, muted), ...]."""
+    out: list[tuple[str, str, int, bool]] = []
+    if shutil.which("pactl"):
+        try:
+            res = subprocess.run(["pactl", "list", "sources"], capture_output=True, text=True, timeout=2.0)
+            if res.returncode == 0:
+                cur_name = cur_desc = ""
+                cur_vol = 100
+                cur_muted = False
+
+                def _flush():
+                    if cur_name and not cur_name.endswith(".monitor"):
+                        lbl = cur_desc or cur_name
+                        out.append((cur_name, lbl, cur_vol, cur_muted))
+
+                for raw in res.stdout.splitlines():
+                    line = raw.strip()
+                    if line.startswith("Source #"):
+                        _flush()
+                        cur_name = cur_desc = ""
+                        cur_vol = 100
+                        cur_muted = False
+                    elif line.startswith("Name:"):
+                        cur_name = line.split(":", 1)[1].strip()
+                    elif line.startswith("Description:"):
+                        cur_desc = line.split(":", 1)[1].strip()
+                    elif line.startswith("Mute:"):
+                        cur_muted = "yes" in line.lower()
+                    elif line.startswith("Volume:"):
+                        m = re.search(r"(\d+)%", line)
+                        if m:
+                            cur_vol = int(m.group(1))
+                _flush()
+                if out:
+                    return out
+        except Exception:
+            pass
+    if _has_sounddevice():
+        try:
+            import sounddevice as sd
+            for idx, dev in enumerate(sd.query_devices()):
+                if int(dev.get("max_input_channels", 0)) > 0:
+                    out.append((str(idx), str(dev.get("name", f"Input {idx}")), 100, False))
+        except Exception:
+            pass
+    return out
+
+
+def check_mic_health(device_id: str = "") -> str:
+    """Return a concise warning string if the active/selected mic is muted or low volume, else ''."""
+    if not shutil.which("pactl"):
+        return ""
+    try:
+        target = device_id.strip()
+        if not target:
+            r = subprocess.run(["pactl", "get-default-source"], capture_output=True, text=True, timeout=1.5)
+            if r.returncode == 0:
+                target = r.stdout.strip()
+        for dev_id, lbl, vol, muted in list_input_devices():
+            if not target or dev_id == target:
+                if muted:
+                    return f"Microphone muted ({lbl[:36]}) — unmute in Sound Settings or pick another mic."
+                if vol < 50:
+                    return f"Mic input is low ({vol}% on {lbl[:32]}) — raise gain if Live misses soft speech."
+                return ""
+    except Exception:
+        pass
+    return ""
 
 
 def _has_sounddevice() -> bool:
@@ -29,10 +101,11 @@ def _has_sounddevice() -> bool:
 class AudioIO:
     """Full-duplex 24 kHz mono s16le PCM microphone capture & speaker playback."""
 
-    def __init__(self, sample_rate: int = 24000, chunk_ms: int = 40):
+    def __init__(self, sample_rate: int = 24000, chunk_ms: int = 40, input_device: str = ""):
         self.sample_rate = sample_rate
         self.chunk_samples = int(sample_rate * chunk_ms / 1000)
         self.chunk_bytes = self.chunk_samples * 2
+        self.input_device = (input_device or "").strip()
         self.muted = False
         self.mic_level = 0.0
         self.speaker_level = 0.0
@@ -118,10 +191,15 @@ class AudioIO:
         if shutil.which("parec") and shutil.which("paplay"):
             self.backend = "pulseaudio"
             rec_cmd = ["parec", "--raw", "--format=s16le", f"--rate={self.sample_rate}", "--channels=1", "--latency-msec=20"]
+            if self.input_device:
+                rec_cmd.append(f"--device={self.input_device}")
             play_cmd = ["paplay", "--raw", "--format=s16le", f"--rate={self.sample_rate}", "--channels=1", "--latency-msec=30"]
         elif shutil.which("pw-record") and shutil.which("pw-play"):
             self.backend = "pipewire"
-            rec_cmd = ["pw-record", "--format=s16", f"--rate={self.sample_rate}", "--channels=1", "-"]
+            rec_cmd = ["pw-record", "--format=s16", f"--rate={self.sample_rate}", "--channels=1"]
+            if self.input_device:
+                rec_cmd.extend(["--target", self.input_device])
+            rec_cmd.append("-")
             play_cmd = ["pw-play", "--format=s16", f"--rate={self.sample_rate}", "--channels=1", "-"]
         elif shutil.which("arecord") and shutil.which("aplay"):
             self.backend = "alsa"
@@ -153,9 +231,12 @@ class AudioIO:
                 if not self.muted and self._on_mic:
                     self._on_mic(pcm)
 
+            dev_arg = None
+            if self.input_device:
+                dev_arg = int(self.input_device) if self.input_device.isdigit() else self.input_device
             self._sd_in = sd.RawInputStream(
                 samplerate=self.sample_rate, channels=1, dtype="int16",
-                blocksize=self.chunk_samples, callback=in_cb,
+                blocksize=self.chunk_samples, callback=in_cb, device=dev_arg,
             )
             self._sd_in.start()
 

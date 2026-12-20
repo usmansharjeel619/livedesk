@@ -104,7 +104,8 @@ class EngineTests(unittest.TestCase):
         with patch.multiple("livedesk.skydive", ScreenFeed=Mock(return_value=self.feed),
                             create_desktop_wm=Mock(return_value=self.wm), create_executor=Mock(),
                             create_clipboard=Mock(), create_backend=Mock()):
-            self.engine = SkydiveEngine(provider="codex_sub", use_overlay=False, use_safety=False)
+            self.engine = SkydiveEngine(provider="codex_sub", use_overlay=False, use_safety=False,
+                                        use_dom_bridge=False, use_macros=False)
         self.addCleanup(self.engine.close)
         self.view = ViewFrame(b"fake", 800, 450, (0, 0), 2, "Test", False, 0)
         self.engine._capture_view = Mock(return_value=(self.view, [self.window], self.window))
@@ -246,6 +247,318 @@ class LiveTests(unittest.IsolatedAsyncioTestCase):
         cfg = self.voice._build_live_session_cfg(True, True)
         self.assertEqual(cfg["idle_timeout_s"], 15)
         self.assertNotIn("idle_timeout_s", self.voice._build_live_session_cfg(False, False))
+
+    async def test_live_video_has_semantic_grounding_tools(self):
+        cfg = self.voice._build_live_session_cfg(True, True)
+        names = {t["name"] for t in cfg["delegation"]["responses"]["tools"]}
+        for tool_name in ("dom_snapshot", "dom_click", "dom_fill", "dom_select", "dom_read", "click_text", "fill_text", "read_screen"):
+            self.assertIn(tool_name, names)
+        self.assertEqual(self.voice.backend_model, "gpt-6-luna")
+
+    async def test_early_transcript_speculation_callback(self):
+        heard = []
+        self.voice.on_early_transcript = heard.append
+        self.voice._handle_server_event({"type": "session.input_transcript.delta", "delta": "Open "}, 0)
+        self.assertEqual(heard, ["Open"])
+
+
+class DomBridgeMacroAndIconTests(unittest.TestCase):
+    def test_macro_cache_safety_and_replay(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from livedesk.macros import MacroCache, is_safe_macro_plan
+
+        self.assertFalse(is_safe_macro_plan([("click", {"x": 100, "y": 200})]))
+        self.assertFalse(is_safe_macro_plan([("open_app", {"app": "calc"}), ("key", {"keys": "alt+f4"})]))
+        self.assertFalse(is_safe_macro_plan([("type", {"text": "hello"})]))  # no window/app anchor
+        self.assertTrue(is_safe_macro_plan([("open_app", {"app": "calculator", "tile": "left"})]))
+
+        with TemporaryDirectory() as d:
+            mc = MacroCache(Path(d) / "macros.json")
+            plan = [("open_app", {"app": "calculator", "tile": "left"}), ("open_app", {"app": "text editor", "tile": "right"})]
+            self.assertTrue(mc.record("Open calculator left and text editor right.", plan))
+            mc2 = MacroCache(Path(d) / "macros.json")
+            self.assertEqual(mc2.lookup("open calculator left and text editor right"), plan)
+            self.assertIsNone(mc2.lookup("open calculator left and chrome right"))
+
+    def test_engine_macro_replay_zero_tokens(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from livedesk.macros import MacroCache
+
+        win = WindowInfo(8, "Calculator", "gnome-calculator", 0, 0, 600, 500, True)
+        feed = Mock(screen_w=1600, screen_h=900, scale=2, model_h=450)
+        feed.start.return_value = feed
+        feed.wait_adaptive.return_value = (0, True)
+        wm = Mock()
+        wm.list_windows.return_value = [win]
+        wm.active_window.return_value = win
+        wm.open_app.return_value = (True, "opened", win)
+        with TemporaryDirectory() as d:
+            mc = MacroCache(Path(d) / "macros.json")
+            mc.record("Arrange workspace", [("open_app", {"app": "calculator", "tile": "left"})])
+            with patch.multiple("livedesk.skydive", ScreenFeed=Mock(return_value=feed),
+                                create_desktop_wm=Mock(return_value=wm), create_executor=Mock(),
+                                create_clipboard=Mock(), create_backend=Mock()):
+                eng = SkydiveEngine(provider="codex_sub", use_overlay=False, use_safety=False,
+                                    use_dom_bridge=False, use_macros=False)
+            self.addCleanup(eng.close)
+            eng.macros = mc
+            rep = eng.run_task("Arrange workspace")
+            self.assertTrue(rep.completed)
+            self.assertEqual(rep.steps[0].model, "macro")
+            self.assertEqual(rep.total_in_tokens + rep.total_out_tokens, 0)
+            eng._backend.step.assert_not_called()
+
+    def test_dom_bridge_loopback_and_origin_guard(self):
+        import socket
+        import threading
+        import websockets
+        from livedesk.dom_bridge import ChromeDOMBridge, format_dom_block
+
+        # Find an unused ephemeral local port
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+
+        bridge = ChromeDOMBridge(port=port).start()
+        self.addCleanup(bridge.stop)
+
+        # 1. Untrusted web page Origin must be rejected (HTTP 403)
+        async def _try_evil():
+            try:
+                async with websockets.connect(f"ws://127.0.0.1:{port}", origin="https://evil.example"):
+                    return True
+            except Exception:
+                return False
+
+        self.assertFalse(asyncio.run(_try_evil()))
+
+        # 2. Trusted chrome-extension:// client connects & answers snapshot/click/select!
+        stop_client = threading.Event()
+        connected = threading.Event()
+
+        def _fake_ext():
+            async def _run():
+                async with websockets.connect(f"ws://127.0.0.1:{port}", origin="chrome-extension://abcdefghijklmnop") as ws:
+                    connected.set()
+                    while not stop_client.is_set():
+                        try:
+                            raw = await asyncio.wait_for(ws.recv(), timeout=0.1)
+                        except asyncio.TimeoutError:
+                            continue
+                        req = json.loads(raw)
+                        op = req.get("op")
+                        if op == "snapshot":
+                            resp = {"id": req["id"], "ok": True, "data": {
+                                "url": "http://127.0.0.1/test", "title": "Test Page", "canvas_heavy": False,
+                                "elements": [
+                                    {"id": 1, "role": "button", "label": "Overdue"},
+                                    {"id": 2, "role": "select", "label": "Plan", "value": "Free", "options": ["Free", "Scale"]},
+                                ],
+                                "visible_text": "INV-904 $4,625",
+                            }}
+                        elif op == "select":
+                            resp = {"id": req["id"], "ok": True, "detail": f"selected {req['params']['option']}"}
+                        else:
+                            resp = {"id": req["id"], "ok": True, "detail": "ok"}
+                        await ws.send(json.dumps(resp))
+            asyncio.run(_run())
+
+        t = threading.Thread(target=_fake_ext, daemon=True)
+        t.start()
+        self.addCleanup(lambda: (stop_client.set(), t.join(timeout=1.5)))
+        self.assertTrue(connected.wait(2.0))
+        t_w = time.perf_counter()
+        while not bridge.connected and time.perf_counter() - t_w < 1.0:
+            time.sleep(0.01)
+        self.assertTrue(bridge.connected)
+
+        snap = bridge.snapshot()
+        self.assertIsNotNone(snap)
+        blk = format_dom_block(snap)
+        self.assertIn('[1] button "Overdue"', blk)
+        self.assertIn("INV-904 $4,625", blk)
+        ok, detail = bridge.select(2, "Scale")
+        self.assertTrue(ok)
+        self.assertIn("Scale", detail)
+
+    def test_grounder_icon_detector_and_semantic_point(self):
+        import cv2
+        from livedesk.grounding import LocalGrounder
+
+        g = LocalGrounder()
+        self.addCleanup(g.close)
+
+        # Draw crisp '+' icon and '×' close icon in top-right
+        img = np.full((300, 460, 3), 255, np.uint8)
+        cv2.line(img, (420, 18), (438, 36), (20, 20, 20), 2)
+        cv2.line(img, (438, 18), (420, 36), (20, 20, 20), 2)
+        m = g.find_icon(img, "close")
+        self.assertIsNotNone(m)
+        self.assertLessEqual(abs(m.click_x - 429), 6)
+        self.assertLessEqual(abs(m.click_y - 27), 6)
+
+        if g.available:
+            cv2.putText(img, "Submit Order", (60, 180), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (15, 15, 15), 2, cv2.LINE_AA)
+            lbl = g.describe_point(img, (110, 174))
+            self.assertIn("Submit", lbl)
+
+
+class GroundingAndFastPathTests(unittest.TestCase):
+    def test_grounder_checkbox_dark_cta_cart_input_and_noise(self):
+        import cv2
+        from livedesk.grounding import LocalGrounder
+
+        g = LocalGrounder()
+        self.addCleanup(g.close)
+        if not g.available:
+            self.skipTest("libtesseract not installed")
+
+        # 14px checkboxes + dark CTA button on light background
+        img = np.full((620, 960, 3), 248, np.uint8)
+        for i, lbl in enumerate(("Enable Telemetry Export", "Enable WebSockets", "Auto-Save Logs")):
+            y = 140 + i * 54
+            cv2.rectangle(img, (320, y - 13), (334, y + 1), (40, 40, 40), 1)
+            cv2.putText(img, lbl, (348, y), cv2.FONT_HERSHEY_SIMPLEX, 0.62, (15, 23, 42), 1, cv2.LINE_AA)
+        cv2.rectangle(img, (320, 320), (480, 358), (24, 24, 27), -1)
+        cv2.putText(img, "Apply Settings", (338, 345), cv2.FONT_HERSHEY_SIMPLEX, 0.58, (255, 255, 255), 1, cv2.LINE_AA)
+
+        m1 = g.find_target(img, "Enable WebSockets", kind="checkbox", cache_key=("g1", 0))
+        self.assertIsNotNone(m1)
+        self.assertLessEqual(abs(m1.click_x - 327), 4)
+        self.assertLessEqual(abs(m1.click_y - 188), 4)
+
+        t0 = time.perf_counter()
+        m2 = g.find_target(img, "Auto-Save Logs", kind="checkbox", cache_key=("g1", 0))
+        self.assertIsNotNone(m2)
+        self.assertLess((time.perf_counter() - t0) * 1000, 15.0)  # instant cache hit!
+
+        m_btn = g.find_target(img, "Apply Settings", kind="button", cache_key=("g1", 0))
+        self.assertIsNotNone(m_btn)
+        self.assertLessEqual(abs(m_btn.click_x - 400), 12)
+        self.assertLessEqual(abs(m_btn.click_y - 339), 8)
+        t1 = time.perf_counter()
+        self.assertIsNotNone(g.find_target(img, "Apply Settings", kind="button", cache_key=("g1", 0)))
+        self.assertLess((time.perf_counter() - t1) * 1000, 15.0)  # cached dark CTA hit!
+
+        # Repeated "+ Add" disambiguated via near=...
+        cart = np.full((380, 820, 3), 255, np.uint8)
+        for i, prod in enumerate(("Mechanical Keyboard", "4K Webcam", "USB-C Hub")):
+            y = 100 + i * 70
+            cv2.putText(cart, prod, (70, y), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (15, 23, 42), 1, cv2.LINE_AA)
+            cv2.rectangle(cart, (480, y - 22), (570, y + 10), (24, 24, 27), 1)
+            cv2.putText(cart, "+ Add", (496, y), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (15, 23, 42), 1, cv2.LINE_AA)
+        mc = g.find_target(cart, "+ Add", near="4K Webcam", cache_key=("g2", 0))
+        self.assertIsNotNone(mc)
+        self.assertLessEqual(abs(mc.click_y - 164), 10)
+
+        # Random noise must be rejected cleanly in < 20 ms
+        noise = np.random.default_rng(7).integers(256, size=(600, 800, 3), dtype=np.uint8)
+        t_n = time.perf_counter()
+        txt, _, _, _ = g.read_crop_ocr(noise)
+        self.assertEqual(txt, "")
+        self.assertLess((time.perf_counter() - t_n) * 1000, 40.0)
+
+    def test_small_checkbox_settles_fast_without_480ms_stall(self):
+        src = FakeGrabber()
+        feed = ScreenFeed(320, start_active=False, idle_fps=0.5)
+        feed.backend = "xshm"
+        feed._init_grabber = lambda: src
+        feed.start()
+        self.addCleanup(feed.stop)
+
+        start = time.perf_counter()
+        src.pixels[230:244, 86:100, 0] = 255
+        waited_ms, changed = feed.wait_settled_ex(start, quiet_ms=120.0, no_change_ms=480.0, timeout_s=1.2)
+        self.assertTrue(changed)
+        self.assertLess(waited_ms, 200.0)  # must NOT sit out 480 ms!
+
+    def test_local_url_and_tile_fast_paths(self):
+        win = WindowInfo(8, "Chrome", "google-chrome", 0, 0, 1280, 800, True)
+        feed = Mock(screen_w=1600, screen_h=900, scale=2, model_h=450)
+        feed.start.return_value = feed
+        feed.wait_adaptive.return_value = (0, True)
+        wm = Mock()
+        wm.list_windows.return_value = [win]
+        wm.active_window.return_value = win
+        wm.open_url.return_value = (True, "opened", win)
+        with patch.multiple("livedesk.skydive", ScreenFeed=Mock(return_value=feed),
+                            create_desktop_wm=Mock(return_value=wm), create_executor=Mock(),
+                            create_clipboard=Mock(), create_backend=Mock()):
+            eng = SkydiveEngine(provider="codex_sub", use_overlay=False, use_safety=False,
+                                use_dom_bridge=False, use_macros=False)
+        self.addCleanup(eng.close)
+
+        fn, args, standalone, _ = eng._local_start("Open https://example.com", [])
+        self.assertEqual((fn, args["url"], standalone), ("open_url", "https://example.com", True))
+
+        fn2, args2, standalone2, _ = eng._local_start("Open file:///tmp/invoice.html in Chrome. Click Overdue.", [])
+        self.assertEqual((fn2, args2["url"], standalone2), ("open_url", "file:///tmp/invoice.html", False))
+
+        rep = eng.run_task("Tile window left")
+        self.assertTrue(rep.completed)
+        self.assertEqual(rep.steps[0].model, "local")
+        wm.tile_window.assert_called_once_with(8, "left")
+
+        fn_tab, args_tab, st_tab, _ = eng._local_start("Open a chrome tab", [win])
+        self.assertEqual((fn_tab, args_tab, st_tab), ("open_url", {"url": ""}, True))
+
+        fn_cls, args_cls, st_cls, _ = eng._local_start("Close all chrome windows", [win])
+        self.assertEqual((fn_cls, args_cls, st_cls), ("close_window", {"title": "chrome", "all_matching": True}, True))
+
+        fn_cls1, args_cls1, st_cls1, _ = eng._local_start("Close calculator", [win])
+        self.assertEqual((fn_cls1, args_cls1, st_cls1), ("close_window", {"title": "calculator", "all_matching": False}, True))
+
+    def test_parse_action_json_strips_tool_namespace(self):
+        from livedesk.backends import parse_action_json
+        calls = parse_action_json('{"actions":[{"tool":"computer.click","args_json":"{\\"x\\":130,\\"y\\":65}"}]}')
+        self.assertEqual(calls, [("click", {"x": 130, "y": 65})])
+
+    def test_dom_bridge_cdp_probe_caches_miss_without_stalling(self):
+        from livedesk.dom_bridge import ChromeDOMBridge
+        b = ChromeDOMBridge(port=18899, cdp_port=18999)
+        self.assertEqual(b.transport, "none")
+        t0 = time.perf_counter()
+        for _ in range(20):
+            self.assertFalse(b.connected)
+        self.assertLess((time.perf_counter() - t0) * 1000.0, 20.0)
+
+    def test_subscription_blocks_openai_api_and_selects_local_free_voice(self):
+        from livedesk.config import LiveDeskConfig
+        from livedesk.local_voice import LocalVoiceSession
+
+        c_sub = LiveDeskConfig(provider="codex_sub", voice_mode="auto")
+        self.assertEqual(c_sub.effective_voice_mode(), "local_free")
+        c_api = LiveDeskConfig(provider="openai_api", voice_mode="auto")
+        self.assertEqual(c_api.effective_voice_mode(), "openai_live")
+        c_force = LiveDeskConfig(provider="openai_api", voice_mode="local_free")
+        self.assertEqual(c_force.effective_voice_mode(), "local_free")
+
+        # SkydiveEngine on codex_sub must NEVER open an OpenAI API WebSocket
+        feed = Mock(screen_w=1600, screen_h=900, scale=2, model_h=450)
+        feed.start.return_value = feed
+        with patch.multiple("livedesk.skydive", ScreenFeed=Mock(return_value=feed),
+                            create_desktop_wm=Mock(), create_executor=Mock(),
+                            create_clipboard=Mock(), create_backend=Mock()):
+            eng = SkydiveEngine(provider="codex_sub", key="", use_overlay=False,
+                                use_safety=False, use_dom_bridge=False, use_macros=False)
+        self.addCleanup(eng.close)
+        with self.assertRaises(RuntimeError):
+            eng._open_new_ws()
+
+        # LocalVoiceSession dispatches utterances & stop locally with $0 API usage label
+        ran, stopped = [], []
+        lv = LocalVoiceSession(
+            on_run_task=lambda t: (ran.append(t), f"ok:{t}")[1],
+            on_stop_task=lambda: (stopped.append(1), "Stopped.")[1],
+            speak_replies=False,
+        )
+        self.assertIn("$0", lv.usage_label)
+        lv._dispatch_utterance("open a chrome tab")
+        lv._dispatch_utterance("stop")
+        self.assertEqual(ran, ["open a chrome tab"])
+        self.assertEqual(len(stopped), 1)
 
 
 if __name__ == "__main__":

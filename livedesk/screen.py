@@ -447,42 +447,62 @@ class ScreenFeed:
             with self._published:
                 while True:
                     now = time.perf_counter()
-                    changed = self._last_change_t > since
+                    major = self._last_change_t > since
+                    detail = self._last_detail_t > since
                     fresh = self._frame is not None and self._frame.t >= t_start
-                    if changed:
+                    if major:
                         deadline = max(t_start, self._last_change_t) + quiet_ms / 1000
+                    elif detail:
+                        # Small UI toggles (checkboxes/radios/focus) painted; wait enough for compositor
+                        # (~50 ms) without sitting out the full no_change_ms navigation wait!
+                        deadline = max(t_start, self._last_detail_t) + min(quiet_ms, 55.0) / 1000
                     else:
                         deadline = t_start + no_change_ms / 1000
                     limit = t_start + timeout_s
                     if now >= limit or (fresh and now >= deadline):
                         break
                     self._published.wait((min(deadline, limit) if fresh else limit) - now)
-                changed = changed or self._last_detail_t > since
+                changed = (self._last_change_t > since) or (self._last_detail_t > since)
         finally:
             self._boost.clear()
         return (time.perf_counter() - t_start) * 1000, changed
 
     def wait_adaptive(self, since: float, action_kind: str = "click") -> tuple[float, bool]:
-        """Action-aware ultra-fast settle: ~35-55 ms for clicks/typing, zero double-wait on OS calls."""
+        """Action-aware ultra-fast settle: ~25-45 ms for clicks/typing, zero double-wait on OS calls."""
         if action_kind in ("open_app", "open_url"):
-            # The window/title is up, but the content is usually still painting. Wait for it to stop moving
-            # so the model sees the real page and doesn't spend a whole step on wait().
+            # Ensure initial web/app paint actually commits before capturing step 1!
             t0 = time.perf_counter()
-            waited, _ = self.wait_settled_ex(t0, quiet_ms=140.0, no_change_ms=160.0,
-                                             timeout_s=1.6 if action_kind == "open_url" else 1.0)
+            waited, _ = self.wait_settled_ex(t0, quiet_ms=90.0, no_change_ms=260.0 if action_kind == "open_url" else 130.0,
+                                             timeout_s=1.2 if action_kind == "open_url" else 0.7)
             return waited, True
-        if action_kind in ("focus_window", "tile_window", "annotate"):
-            time.sleep(0.025)
-            return 25.0, True
+        if action_kind in ("focus_window", "tile_window", "annotate", "draw_screen"):
+            time.sleep(0.015)
+            return 15.0, True
         if action_kind == "browser_click":
-            # A link click only repaints once the next page arrives; a 140 ms no-change window misses that
-            # and the model clicks the same link again.
-            return self.wait_settled_ex(since, quiet_ms=120.0, no_change_ms=480.0, timeout_s=1.6)
+            # Fast enough for in-page UI controls, patient enough for link navigations & 60Hz compositor paint.
+            return self.wait_settled_ex(since, quiet_ms=80.0, no_change_ms=260.0, timeout_s=1.25)
+        if action_kind == "browser_batch":
+            # Multi-action browser batch: wait >=75 ms after final input so Chrome paints all DOM updates!
+            return self.wait_settled_ex(since, quiet_ms=80.0, no_change_ms=160.0, timeout_s=1.1)
         if action_kind in ("type", "key", "paste", "scroll"):
-            return self.wait_settled_ex(since, quiet_ms=32.0, no_change_ms=105.0, timeout_s=0.6)
+            return self.wait_settled_ex(since, quiet_ms=50.0, no_change_ms=110.0, timeout_s=0.55)
         if action_kind == "navigate":
-            return self.wait_settled_ex(since, quiet_ms=110.0, no_change_ms=380.0, timeout_s=1.6)
-        return self.wait_settled_ex(since, quiet_ms=40.0, no_change_ms=140.0, timeout_s=0.9)
+            return self.wait_settled_ex(since, quiet_ms=90.0, no_change_ms=300.0, timeout_s=1.35)
+        return self.wait_settled_ex(since, quiet_ms=28.0, no_change_ms=105.0, timeout_s=0.7)
+
+    def crop_native_rect(self, rect: tuple[int, int, int, int]) -> tuple[np.ndarray, int]:
+        """Grab a native 1:1 pixel copy of screen rect (x, y, w, h) + frame seq for local grounding."""
+        rx, ry, rw, rh = rect
+        x0 = max(0, min(self.screen_w - 1, rx))
+        y0 = max(0, min(self.screen_h - 1, ry))
+        x1 = max(x0 + 1, min(self.screen_w, rx + rw))
+        y1 = max(y0 + 1, min(self.screen_h, ry + rh))
+        with self._shm_lock:
+            seq = self._frame.seq if self._frame is not None else 0
+            if self._latest_bgra_ref is not None:
+                return self._latest_bgra_ref[y0:y1, x0:x1].copy(), seq
+        patch, _ = self.crop_screen_rect(rect, max_width=max(rw, rh, 1440))
+        return patch, (self._frame.seq if self._frame is not None else 0)
 
     def crop_screen_rect(self, rect: tuple[int, int, int, int], max_width: int = 800) -> tuple[np.ndarray, float]:
         """Grab a screen-space rectangle (x, y, w, h) directly from the live XShm buffer.
@@ -632,6 +652,24 @@ def active_window_rect() -> tuple[str, tuple[int, int, int, int] | None]:
         return _ACTIVE_WIN_QUERY.query()
     except Exception:
         return "", None
+
+
+def list_monitors() -> list[tuple[int, str]]:
+    """Return available displays as [(monitor_index_1based, label), ...]."""
+    try:
+        import mss
+        with mss.MSS() as sct:
+            mons = sct.monitors[1:]
+            if mons:
+                out = []
+                for idx, m in enumerate(mons, start=1):
+                    name = m.get("output") or f"Display {idx}"
+                    prim = " · Primary" if m.get("is_primary") or idx == 1 else ""
+                    out.append((idx, f"#{idx} {name} ({m['width']}×{m['height']}{prim})"))
+                return out
+    except Exception:
+        pass
+    return [(1, "#1 Primary Display")]
 
 
 # ---- encoding / diff -----------------------------------------------------

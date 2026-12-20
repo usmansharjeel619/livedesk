@@ -62,17 +62,24 @@ def build_json_system_prompt(os_name: str, app_hint: str) -> str:
         "You MUST reply with ONLY a valid JSON object matching:\n"
         '{"actions": [{"tool": "<name>", "args": {<args>}}]}\n'
         "NO prose, NO markdown fences, ONLY the JSON object.\n\n"
-        "Available tools (all coordinates x, y are pixel coordinates inside the PROVIDED image):\n"
-        f'- open_app: {{"app": "<cmd>"}}  (apps: {app_hint}; optional "tile": "left"|"right"|"max")\n'
-        '- open_url: {"url": "https://..."}\n'
+        "Available tools (ONLY call dom_* when a CHROME DOM block is shown in the prompt; otherwise NEVER call dom_* — use click/fill/click_text/fill_text):\n"
+        '- dom_click: {"id": int}  (100% exact click on Chrome DOM element by id; works on buttons, tabs, checkboxes, radios, links!)\n'
+        '- dom_fill: {"id": int, "text": str, "enter": bool}  (set text input value cleanly by DOM id)\n'
+        '- dom_select: {"id": int, "option": str}  (select <select> dropdown option by exact/partial label)\n'
+        '- dom_read: {"selector": str}  (read exact page or CSS selector text in 2ms; "" for whole page)\n'
+        '- click_text: {"target": str, "near": str, "kind": "auto"|"button"|"checkbox"|"icon", "occurrence": int}\n'
+        '- fill_text: {"target": str, "text": str, "enter": bool, "near": str}\n'
+        f'- open_app: {{"app": "<cmd>", "args": "", "tile": ""|"left"|"right"|"full"}}  (apps: {app_hint})\n'
+        '- open_url: {"url": "https://...", "new_window": false}  (opens a new tab in existing Chrome; url="" opens a blank tab; set new_window=true ONLY if asked)\n'
         '- focus_window: {"title": "<substring>"}\n'
-        '- tile_window: {"title": "<substring>", "side": "left"|"right"|"max"}\n'
+        '- close_window: {"title": "<app/title or empty for active>", "all_matching": bool}  (closes window(s) cleanly; use all_matching=true to close all Chrome windows)\n'
+        '- tile_window: {"side": "left"|"right"|"center"|"full"}\n'
         '- fill: {"x": int, "y": int, "text": str, "enter": bool}\n'
         '- click: {"x": int, "y": int}\n'
         '- dclick: {"x": int, "y": int}\n'
         '- rclick: {"x": int, "y": int}\n'
         '- type: {"text": str, "enter": bool}\n'
-        '- paste: {"text": str, "enter": bool}\n'
+        '- paste: {"text": str, "replace_all": bool}\n'
         '- key: {"keys": "Return"|"ctrl+c"|"ctrl+s"|"ctrl+a"|"Tab"|"Escape"|"BackSpace"|...}\n'
         '- scroll: {"x": int, "y": int, "dy": int}  (positive=down, negative=up, 1..8 ticks)\n'
         '- zoom: {"x": int, "y": int}  (request a 1:1 high-res zoomed crop around a tiny button/control)\n'
@@ -81,14 +88,15 @@ def build_json_system_prompt(os_name: str, app_hint: str) -> str:
         '- draw_screen: {"kind": "text"|"circle"|"box"|"arrow"|"underline", "x": int, "y": int, "x2": int, "y2": int, "w": int, "h": int, "text": str, "color": "amber"|"coral"|"emerald"|"sky"|"white", "size": int, "duration_s": number}\n'
         '- clear_screen_drawings: {}\n'
         '- done: {"summary": "<concise verified answer>"}\n\n'
-        "Rules for 90%+ autonomous accuracy:\n"
+        "Rules for 95%+ autonomous accuracy & maximum speed:\n"
         "1. ALWAYS DO THE WORK YOURSELF — NEVER tell the user to click, type, navigate, or finish steps themselves.\n"
-        "2. Use draw_screen to write visible text or draw circles/arrows/boxes/underlines directly on top of the screen like Skydive.\n"
-        "3. NEVER batch typing/clicking/done in the same turn as open_app or open_url — wait to see the opened window first.\n"
-        "4. Batch predictable actions inside an ALREADY-OPEN window (e.g. paste + ctrl+s, or multiple form fields).\n"
-        "5. Check the ACTIVE window, CLIPBOARD, and [CHANGED]/[NO_VISUAL_CHANGE] telemetry carefully.\n"
-        "6. If a previous click caused [NO_VISUAL_CHANGE], do NOT repeat identical coordinates—use zoom(x,y), adjust target, or use a keyboard shortcut.\n"
-        "7. Only call done() AFTER observing every requested outcome on screen or in clipboard."
+        "2. When CHROME DOM elements are provided, ALWAYS use dom_click / dom_fill / dom_select by exact id and BATCH ALL independent DOM actions visible on the current page in ONE parallel turn! If NO CHROME DOM block is shown, NEVER call dom_click/dom_fill/dom_select/dom_read.\n"
+        "3. Use draw_screen to write visible text or draw circles/arrows/boxes/underlines directly on top of the screen like Skydive.\n"
+        "4. NEVER batch typing/clicking/done in the same turn as open_app or open_url — wait to see the opened window first.\n"
+        "5. NEVER repeat an action already marked [CHANGED] in History.\n"
+        "6. Check ACTIVE window, CHROME DOM, CLIPBOARD, and [CHANGED]/[NO_VISUAL_CHANGE] telemetry carefully.\n"
+        "7. If a previous click caused [NO_VISUAL_CHANGE], do NOT repeat identical coordinates—use zoom(x,y), click_text, or adjust target.\n"
+        "8. Only call done() AFTER observing every requested outcome on screen, in CHROME DOM Visible text, or in clipboard."
     )
 
 
@@ -116,6 +124,8 @@ def parse_action_json(text: str) -> list[tuple[str, dict[str, Any]]]:
         if not isinstance(item, dict):
             continue
         tname = str(item.get("tool") or item.get("name") or "").strip()
+        if "." in tname:
+            tname = tname.rsplit(".", 1)[-1].strip()
         args = item.get("args")
         if args is None and "args_json" in item:
             try:
@@ -256,37 +266,297 @@ class ClaudeCodeBackend(BaseBackend):
 
 
 # ---------------------------------------------------------------------------
-# 2. OpenAI Codex Subscription CLI (`codex exec -i <frame> --output-schema`)
+# 2. OpenAI Codex Subscription CLI (warm persistent `codex app-server` + `codex exec` fallback)
 # ---------------------------------------------------------------------------
+_CODEX_DISABLE_FEATURES = (
+    "shell_tool",
+    "unified_exec",
+    "apps",
+    "plugins",
+    "hooks",
+    "browser_use",
+    "browser_use_external",
+    "computer_use",
+    "view_image",
+    "sleep_tool",
+    "goals",
+    "daemon_auto_start",
+)
+
+
 class CodexSubBackend(BaseBackend):
     provider_id = "codex_sub"
 
-    def __init__(self, model: str = "gpt-6.1-terra", effort: str = "low"):
+    def __init__(self, model: str = "gpt-6.1-terra", effort: str = "none"):
         self.cli = shutil.which("codex")
         if not self.cli:
             raise RuntimeError("Codex CLI (`codex`) not found in PATH.")
         self.model = model
-        self.effort = effort if effort in ("none", "low", "medium") else "low"
+        self.effort = effort if effort in ("none", "low", "medium") else "none"
         self._sys_prompt = ""
         self._history: list[str] = []
         self._schema_file = tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False)
         json.dump(ACTION_JSON_SCHEMA, self._schema_file)
         self._schema_file.close()
+        # Warm persistent `codex app-server` JSON-RPC session (~1.4s warm turns vs ~6s cold CLI!)
+        self._srv_proc: subprocess.Popen | None = None
+        self._srv_buf: bytearray = bytearray()
+        self._srv_disabled = False
+        self._rpc_id = 0
+        self._thread_id: str = ""
+        self._thread_sys_sent = False
+        self._prev_in_tok = 0
+        self._prev_out_tok = 0
+
+    def _disable_args(self) -> list[str]:
+        out: list[str] = []
+        for feat in _CODEX_DISABLE_FEATURES:
+            out += ["--disable", feat]
+        return out
+
+    def _rpc_send(self, obj: dict[str, Any]) -> None:
+        assert self._srv_proc is not None and self._srv_proc.stdin is not None
+        self._srv_proc.stdin.write((json.dumps(obj) + "\n").encode("utf-8"))
+        self._srv_proc.stdin.flush()
+
+    def _rpc_recv_until(self, pred, timeout: float = 45.0) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+        assert self._srv_proc is not None and self._srv_proc.stdout is not None
+        import select
+        t0 = time.perf_counter()
+        msgs: list[dict[str, Any]] = []
+        fd = self._srv_proc.stdout.fileno()
+        while time.perf_counter() - t0 < timeout:
+            # First drain any complete lines already buffered in memory (no select race!)
+            while b"\n" in self._srv_buf:
+                nl = self._srv_buf.index(b"\n")
+                raw_line = bytes(self._srv_buf[:nl]).decode("utf-8", errors="replace").strip()
+                del self._srv_buf[: nl + 1]
+                if not raw_line:
+                    continue
+                try:
+                    m = json.loads(raw_line)
+                except Exception:
+                    continue
+                msgs.append(m)
+                if pred(m):
+                    return m, msgs
+            rem = max(0.05, timeout - (time.perf_counter() - t0))
+            r, _, _ = select.select([fd], [], [], min(rem, 0.25))
+            if not r:
+                if self._srv_proc.poll() is not None:
+                    break
+                continue
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            self._srv_buf.extend(chunk)
+        return None, msgs
+
+    def _ensure_server(self) -> bool:
+        if self._srv_disabled:
+            return False
+        if self._srv_proc is not None and self._srv_proc.poll() is None:
+            return True
+        self._stop_server()
+        try:
+            cmd = [
+                self.cli, "app-server",
+                *self._disable_args(),
+                "-c", 'service_tier="fast"',
+                "-c", f'model_reasoning_effort="{self.effort}"',
+            ]
+            self._srv_proc = subprocess.Popen(
+                cmd,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                bufsize=0,
+            )
+            self._srv_buf.clear()
+            self._rpc_id += 1
+            iid = self._rpc_id
+            self._rpc_send({
+                "jsonrpc": "2.0", "id": iid, "method": "initialize",
+                "params": {"clientInfo": {"name": "livedesk", "version": "2.0"}, "capabilities": {}},
+            })
+            m, _ = self._rpc_recv_until(lambda x: x.get("id") == iid, timeout=8.0)
+            if not m or "result" not in m:
+                self._stop_server()
+                self._srv_disabled = True
+                return False
+            self._rpc_send({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+            return True
+        except Exception:
+            self._stop_server()
+            self._srv_disabled = True
+            return False
+
+    def _start_thread(self, model: str) -> bool:
+        if not self._ensure_server():
+            return False
+        try:
+            self._rpc_id += 1
+            rid = self._rpc_id
+            self._rpc_send({
+                "jsonrpc": "2.0", "id": rid, "method": "thread/start",
+                "params": {
+                    "model": model or self.model,
+                    "cwd": tempfile.gettempdir(),
+                    "ephemeral": True,
+                    "approvalPolicy": "never",
+                    "sandbox": "read-only",
+                },
+            })
+            m, _ = self._rpc_recv_until(lambda x: x.get("id") == rid, timeout=8.0)
+            tid = str(((m or {}).get("result") or {}).get("thread", {}).get("id") or "")
+            if not tid:
+                return False
+            self._thread_id = tid
+            self._thread_sys_sent = False
+            self._prev_in_tok = 0
+            self._prev_out_tok = 0
+            return True
+        except Exception:
+            self._stop_server()
+            return False
+
+    def _stop_server(self) -> None:
+        if self._srv_proc is not None:
+            try:
+                if self._srv_proc.stdin:
+                    self._srv_proc.stdin.close()
+                self._srv_proc.terminate()
+                self._srv_proc.wait(timeout=1.5)
+            except Exception:
+                try:
+                    self._srv_proc.kill()
+                except Exception:
+                    pass
+            self._srv_proc = None
+        self._thread_id = ""
+        self._thread_sys_sent = False
 
     def reset_task(self, sys_prompt: str) -> None:
         self._sys_prompt = sys_prompt
         self._history = []
+        self._thread_id = ""
+        self._thread_sys_sent = False
+        self._prev_in_tok = 0
+        self._prev_out_tok = 0
+        # Pre-warm server & thread cleanly (~70ms when warm)
+        if not self._srv_disabled:
+            self._start_thread(self.model)
+
+    def _step_app_server(self, prompt_text: str, jpeg: bytes | None, model: str) -> TurnResult | None:
+        if not self._thread_id:
+            if not self._start_thread(model or self.model):
+                return None
+        t0 = time.perf_counter()
+        tmp_img = None
+        try:
+            schema_note = (
+                '\nIMPORTANT: Return ONLY JSON matching {"actions":[{"tool":"<name>","args_json":"<JSON-encoded args object>"}]}. '
+                'Do NOT invoke any shell/filesystem/browser built-in tools.'
+            )
+            if not self._thread_sys_sent:
+                text_body = f"{self._sys_prompt}{schema_note}\n\n{prompt_text}"
+                self._thread_sys_sent = True
+            else:
+                text_body = prompt_text
+
+            items: list[dict[str, Any]] = []
+            if jpeg:
+                tmp_img = tempfile.NamedTemporaryFile(suffix=".jpg", delete=False)
+                tmp_img.write(jpeg)
+                tmp_img.close()
+                items.append({"type": "localImage", "path": tmp_img.name})
+            items.append({"type": "text", "text": text_body})
+
+            self._rpc_id += 1
+            rid = self._rpc_id
+            self._rpc_send({
+                "jsonrpc": "2.0", "id": rid, "method": "turn/start",
+                "params": {
+                    "threadId": self._thread_id,
+                    "model": model or self.model,
+                    "effort": self.effort,
+                    "outputSchema": ACTION_JSON_SCHEMA,
+                    "input": items,
+                },
+            })
+            done_m, all_m = self._rpc_recv_until(
+                lambda x: x.get("method") == "turn/completed" or (x.get("id") == rid and "error" in x),
+                timeout=45.0,
+            )
+            if done_m is None or "error" in done_m:
+                self._stop_server()
+                return None
+
+            raw_text = ""
+            for m in all_m:
+                if m.get("method") == "item/completed":
+                    item = (m.get("params") or {}).get("item") or {}
+                    if item.get("type") == "agentMessage":
+                        t = str(item.get("text") or "").strip()
+                        if t:
+                            raw_text = t
+
+            in_tok = out_tok = 0
+            for m in reversed(all_m):
+                if m.get("method") == "thread/tokenUsage/updated":
+                    tu = ((m.get("params") or {}).get("tokenUsage") or {})
+                    last = tu.get("last") or {}
+                    if last:
+                        in_tok = int(last.get("inputTokens", 0) or 0)
+                        out_tok = int(last.get("outputTokens", 0) or 0)
+                    else:
+                        tot = tu.get("total") or {}
+                        tot_in = int(tot.get("inputTokens", 0) or 0)
+                        tot_out = int(tot.get("outputTokens", 0) or 0)
+                        in_tok = max(0, tot_in - self._prev_in_tok)
+                        out_tok = max(0, tot_out - self._prev_out_tok)
+                        self._prev_in_tok = tot_in
+                        self._prev_out_tok = tot_out
+                    break
+
+            calls = parse_action_json(raw_text)
+            if calls:
+                self._history.append(" -> ".join(f"{n}({a})" for n, a in calls))
+            dt = (time.perf_counter() - t0) * 1000.0
+            return TurnResult(calls=calls, in_tokens=in_tok, out_tokens=out_tok, first_action_ms=dt, raw_text=raw_text)
+        except Exception:
+            self._stop_server()
+            return None
+        finally:
+            if tmp_img and os.path.exists(tmp_img.name):
+                try:
+                    os.unlink(tmp_img.name)
+                except Exception:
+                    pass
 
     def step(self, prompt_text: str, jpeg: bytes | None, model: str) -> TurnResult:
+        # Fast path: warm persistent `codex app-server` (~1.4s warm turns, prompt cached!)
+        if not self._srv_disabled:
+            res_srv = self._step_app_server(prompt_text, jpeg, model)
+            if res_srv is not None:
+                return res_srv
+
+        # Fallback: stripped one-shot `codex exec`
         t0 = time.perf_counter()
         tmp_img = None
         try:
             cmd = [
                 self.cli, "exec",
+                "-C", tempfile.gettempdir(),
                 "--ephemeral",
                 "--skip-git-repo-check",
+                "--no-subagents",
+                "--ignore-user-config",
+                "--ignore-rules",
+                *self._disable_args(),
                 "--sandbox", "read-only",
                 "--output-schema", self._schema_file.name,
+                "-c", 'service_tier="fast"',
                 "-c", f'model_reasoning_effort="{self.effort}"',
                 "--json",
             ]
@@ -321,7 +591,9 @@ class CodexSubBackend(BaseBackend):
                 if ev.get("type") == "item.completed":
                     item = ev.get("item") or {}
                     if item.get("type") == "agent_message":
-                        raw_text = str(item.get("text") or "")
+                        t = str(item.get("text") or "").strip()
+                        if t:
+                            raw_text = t
                 elif ev.get("type") == "turn.completed":
                     u = ev.get("usage") or {}
                     in_tok = int(u.get("input_tokens", 0) or 0)
@@ -340,6 +612,7 @@ class CodexSubBackend(BaseBackend):
                     pass
 
     def close(self) -> None:
+        self._stop_server()
         if os.path.exists(self._schema_file.name):
             try:
                 os.unlink(self._schema_file.name)

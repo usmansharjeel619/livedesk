@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 CONFIG_DIR = Path.home() / ".livedesk"
@@ -33,8 +33,9 @@ PROVIDER_MODELS: dict[str, list[str]] = {
         "gpt-5.4-mini",
     ],
     "codex_sub": [
-        "gpt-6.1-terra",
         "gpt-6-luna",
+        "gpt-6.1-terra",
+        "gpt-6.1-sol",
         "gpt-5.4",
         "gpt-5.4-mini",
     ],
@@ -62,6 +63,12 @@ PROVIDER_MODELS: dict[str, list[str]] = {
 }
 
 VISION_MODELS = PROVIDER_MODELS["openai_api"]
+
+VOICE_MODES = [
+    ("auto", "Auto (Local Free for Subscriptions · GPT-Live for OpenAI API)"),
+    ("local_free", "Local Free Voice (Whisper + Subscription — $0 API)"),
+    ("openai_live", "OpenAI GPT-Live 1.2 WebRTC (Uses OpenAI API Credits)"),
+]
 
 VOICE_MODELS = [
     "gpt-live-1.2",
@@ -103,17 +110,24 @@ class LiveDeskConfig:
     brain_mode: str = "smart"             # "smart" | "luna" | "terra" | "custom"
     primary_model: str = "gpt-6-luna"
     recovery_model: str = "gpt-6.1-terra"
+    voice_mode: str = "auto"              # "auto" | "local_free" | "openai_live"
+    whisper_model: str = "base.en"        # Local faster-whisper model for $0-API voice mode
     voice_model: str = "gpt-live-1.2"
-    voice_backend_model: str = "gpt-6.1-terra"
+    voice_backend_model: str = "gpt-6-luna"
     voice_name: str = "marin"
+    audio_input_device: str = ""          # Empty = system default microphone
     speech_eagerness: str = "high"        # "high" | "medium" | "low" (gpt-live-1.2 turn-taking speed)
     live_screen_video: bool = True        # Stream live screen video via WebRTC to gpt-live-1.2
+    auto_tuck_dock_on_live: bool = False  # Hide floating dock automatically while Live Orb is active
     service_tier: str = "fast"            # "fast" | "default"
     reasoning_effort: str = "none"        # "none" | "low" | "medium"
+    monitor_index: int = 1                # Primary monitor index (1 = primary, 2 = secondary, ...)
     full_width: int = 960
     window_width: int = 800
     jpeg_quality: int = 62
     auto_focus_window: bool = True
+    use_dom_bridge: bool = True           # Local Chrome MV3 DOM Bridge (3ms zero-image web control)
+    use_macros: bool = True               # Replay verified deterministic local macros at 0 tokens
     use_overlay: bool = True
     use_safety: bool = True
     confirm_risky: bool = True
@@ -126,6 +140,9 @@ class LiveDeskConfig:
     theme: str = "graphite"               # "graphite" | "paper" | "midnight"
     cursor_style: str = "skydive"         # "skydive" | "porcelain" | "precision"
     replace_system_cursor: bool = True    # Hide OS pointer & show refined AI cursor while active
+    dock_x: int = -1                      # Persisted floating dock X (-1 = centered)
+    dock_y: int = -1                      # Persisted floating dock Y (-1 = bottom margin)
+    command_history: list[str] = field(default_factory=list)
 
     def resolve_api_key(self, key_file: str | None = None) -> str:
         if key_file and Path(key_file).exists():
@@ -154,6 +171,13 @@ class LiveDeskConfig:
         if self.deepseek_api_key.strip():
             return self.deepseek_api_key.strip()
         return os.environ.get("DEEPSEEK_API_KEY", "").strip()
+
+    def effective_voice_mode(self) -> str:
+        if self.voice_mode == "local_free":
+            return "local_free"
+        if self.voice_mode == "openai_live":
+            return "openai_live"
+        return "openai_live" if self.provider == "openai_api" else "local_free"
 
     def effective_models(self) -> tuple[str, str]:
         if self.provider != "openai_api":

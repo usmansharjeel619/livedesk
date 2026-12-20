@@ -1,0 +1,60 @@
+{
+  "provider": "codex_sub",
+  "transport": "warm_app_server+chrome_dom",
+  "passed": 5,
+  "total": 5,
+  "total_s": 55.44,
+  "dom_steps": 16,
+  "tasks": [
+    {
+      "name": "invoice",
+      "passed": true,
+      "total_s": 7.04,
+      "steps": 3,
+      "dom_steps": 2,
+      "in_tokens": 23655,
+      "out_tokens": 93,
+      "summary": "Invoice ID: INV-904; Amount: $4,625."
+    },
+    {
+      "name": "checkboxes",
+      "passed": true,
+      "total_s": 8.36,
+      "steps": 4,
+      "dom_steps": 3,
+      "in_tokens": 36006,
+      "out_tokens": 112,
+      "summary": "CFG-OK-42A"
+    },
+    {
+      "name": "cart",
+      "passed": true,
+      "total_s": 14.2,
+      "steps": 7,
+      "dom_steps": 4,
+      "in_tokens": 86308,
+      "out_tokens": 194,
+      "summary": "Order placed with 2 items. Exact final total: $208."
+    },
+    {
+      "name": "order_form",
+      "passed": true,
+      "total_s": 11.57,
+      "steps": 4,
+      "dom_steps": 3,
+      "in_tokens": 37631,
+      "out_tokens": 256,
+      "summary": "CONFIRMED #ORD-7742 | Alice Chen (Enterprise/EU-West) | Total: $1,620"
+    },
+    {
+      "name": "wizard",
+      "passed": true,
+      "total_s": 14.27,
+      "steps": 5,
+      "dom_steps": 4,
+      "in_tokens": 48746,
+      "out_tokens": 201,
+      "summary": "Setup complete for Apex AI (Scale, 25 seats). Confirmation code: WORKSPACE-READY-88."
+    }
+  ]
+}
