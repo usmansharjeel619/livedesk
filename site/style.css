@@ -89,5 +89,33 @@ code{font-size:14px}
 .actions{gap:10px}
 .feedback{width:46%;text-align:right}
 }
+#benchmarks{display:block}
+.stats,.timings li{display:grid;font-variant-numeric:tabular-nums}
+.stats{grid-template-columns:repeat(3,1fr);margin:36px 0;padding:24px 0;border-block:1px solid var(--rule)}
+.stats div{display:flex;flex-direction:column-reverse}
+.stats dt,.timings span,.method,.limits{color:var(--muted);font-size:15px}
+.stats dd{margin:0;font:bold clamp(32px,4vw,56px)/1.15 Arial,sans-serif;letter-spacing:-.055em}
+.stats div:first-child dd{color:var(--accent)}
+.timings{padding:0;margin:0;list-style:none;--longest:11.94}
+.timings li{grid-template-columns:255px 170px 1fr 70px;gap:16px;align-items:center;padding:9px 0;font-size:16px}
+.timings b{text-align:right}
+.timings li div{background:var(--rule);height:12px;border-radius:3px}
+.timings li div:before{content:"";display:block;background:var(--orange);width:calc(100% * var(--seconds) / var(--longest));height:100%;border-radius:inherit}
+.timings .partial{display:inline-block;font-size:12px;line-height:1.5;padding:0 6px;background:var(--sky);color:var(--ink);border-radius:4px;vertical-align:middle}
+.timings li:has(.partial) div:before{background:repeating-linear-gradient(120deg,var(--muted) 0 3px,transparent 3px 6px)}
+.method{border-top:1px solid var(--rule);padding-top:18px;margin:26px 0 0;max-width:none}
+.limits{margin-top:32px}
+.limits h3{color:var(--ink)}
+.limits ul{padding-left:18px;margin:10px 0 0}
+.limits li+li{margin-top:5px}
+@media(max-width:980px){
+.timings li{grid-template-columns:1fr auto;gap:0 8px;padding:10px 0}
+.timings li span{grid-column:1;font-size:14px}
+.timings li div{grid-column:1/-1;height:8px;margin-top:6px}
+.timings b{grid-area:1/2/3/3}
+.stats{margin:22px 0 12px;padding:16px 0;grid-template-columns:1fr 1.15fr .85fr;gap:6px}
+.stats dt{font-size:clamp(13px,3.5vw,15px)}
+.stats dd{font-size:clamp(28px,7.6vw,42px)}
+.method{font-size:14px}}
 @media(prefers-reduced-motion:no-preference){.button,button{transition:background-color .15s,color .15s}}
 

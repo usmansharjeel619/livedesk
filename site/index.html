@@ -119,18 +119,36 @@ run_windows.bat</code></pre>
 <tr><th>On-screen drawing</th><td>Yes</td><td>Yes</td></tr>
 </tbody></table>
 <p>Checked 21 December 2026 against <a href="https://openai.com/index/meet-skydive/">Meet Skydive</a> and <a href="https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows">OpenAI’s setup guide</a>. Check the guide for current availability and limits.</p></div></section>
-<section id="benchmarks"><div><small>05 / Benchmarks</small><h2>8 of 9 tasks passed</h2><p>One partial result. On Wikipedia, the summary covered the circle around a birth date.</p></div>
-<div><h3>Real apps on a Linux test display</h3>
-<p>On 21 December 2026, the test sent nine typed requests to the dock on an isolated 1600 × 900 Xvfb desktop. Each result was checked visually. The screenshots above show three of those runs.</p>
-<p>Claude Code sonnet ran in Full mode. These are individual task times, not averages or predictions for the default Pure Mouse &amp; Keyboard mode.</p>
-<table><thead><tr><th>Task</th><th>Rounds</th><th>Time</th></tr></thead><tbody>
-<tr><td>Show where to insert a table</td><td>1</td><td>1.38 s</td></tr>
-<tr><td>Build a table with a SUM formula</td><td>5</td><td>11.94 s</td></tr>
-<tr><td>Write a formatted meeting note</td><td>3</td><td>4.98 s</td></tr>
-</tbody></table>
-<p><a href="https://github.com/usmansharjeel619/livedesk/blob/main/results/realworld-20261221.json">All nine results and method</a> · <a href="https://github.com/usmansharjeel619/livedesk/blob/main/docs/performance.md">Performance report</a></p>
-<h3>Current limits</h3><p>No macOS or Wayland support. Windows still needs live verification. Voice and other providers weren’t part of this test. Models can click the wrong target or miss part of a request.</p></div></section>
-<section id="faq"><div><small>06 / FAQ</small><h2>Frequently asked questions</h2></div><div>
+<section id="benchmarks">
+<small>05 / Benchmarks</small>
+<h2>Everyday desktop tasks in seconds</h2>
+<dl class="stats">
+<div><dt>Median time</dt><dd>4.86 s</dd></div>
+<div><dt>Under 5 seconds</dt><dd>6 of 9</dd></div>
+<div><dt>Apps tested</dt><dd>5</dd></div>
+</dl>
+<ol class="timings" aria-label="Elapsed time per request, shortest first">
+<li><strong>Find the Table menu</strong><span>LibreOffice Writer</span><div style="--seconds:1.38"></div><b>1.38 s</b></li>
+<li><strong>Correct a bullet point</strong><span>LibreOffice Writer</span><div style="--seconds:2.36"></div><b>2.36 s</b></li>
+<li><strong>Draw a house</strong><span>JS Paint</span><div style="--seconds:3.49"></div><b>3.49 s</b></li>
+<li><strong>Show shape and color tools</strong><span>JS Paint</span><div style="--seconds:3.98"></div><b>3.98 s</b></li>
+<li><strong>Delete the edited bullet</strong><span>LibreOffice Writer</span><div style="--seconds:4.86"></div><b>4.86 s</b></li>
+<li><strong>Write meeting notes</strong><span>LibreOffice Writer</span><div style="--seconds:4.98"></div><b>4.98 s</b></li>
+<li><strong>Calculate 1,284 × 37 + 512</strong><span>GNOME Calculator</span><div style="--seconds:6.5"></div><b>6.50 s</b></li>
+<li><strong>Annotate a biography <span class="partial">Partial</span></strong><span>Wikipedia in Chrome</span><div style="--seconds:9.16"></div><b>9.16 s</b></li>
+<li><strong>Build a table with a SUM total</strong><span>LibreOffice Calc</span><div style="--seconds:11.94"></div><b>11.94 s</b></li>
+</ol>
+<p class="method">One run per typed request on a Linux test display · Claude Code (sonnet) · Full mode (default is Pure Mouse &amp; Keyboard)<br>
+21 December 2026 · Timed from request to task end · <a href="https://github.com/usmansharjeel619/livedesk/blob/main/results/realworld-20261221.json">Raw results</a> · <a href="https://github.com/usmansharjeel619/livedesk/blob/main/docs/performance.md">Performance report</a></p>
+</section>
+<section id="faq"><div><small>06 / FAQ</small><h2>Frequently asked questions</h2>
+<aside class="limits"><h3>Current limits</h3>
+<ul>
+<li>macOS and Wayland are unsupported.</li>
+<li>Windows still needs live testing.</li>
+<li>The chart excludes voice and other providers.</li>
+<li>Models can misclick or skip a step.</li>
+</ul></aside></div><div>
 <details><summary>Is LiveDesk free?</summary><p>Yes. The code is free under the MIT license. You cover any model usage or subscription costs.</p></details>
 <details><summary>Does OpenAI Skydive work on Linux?</summary><p>OpenAI lists Mac and Windows. LiveDesk is an open-source alternative that runs on Linux with X11.</p></details>
 <details><summary>Do I need ChatGPT Pro?</summary><p>No. You can choose another provider, including Claude Code or a Gemini API key.</p></details>
