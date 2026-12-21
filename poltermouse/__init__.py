@@ -1,4 +1,4 @@
-"""LiveDesk: a Skydive-style live computer-control agent for Linux (X11)."""
+"""Poltermouse: a Skydive-style live computer-control agent for Linux (X11)."""
 
 import os
 import sys

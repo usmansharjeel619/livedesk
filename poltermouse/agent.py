@@ -1,10 +1,10 @@
-"""LiveDesk CLI: run SkydiveEngine on real Linux desktop commands.
+"""Poltermouse CLI: run SkydiveEngine on real Linux desktop commands.
 
 Usage:
-  .venv/bin/python -m livedesk.agent "Open Calculator, compute 482 * 19, and tell me the result"
-  .venv/bin/python -m livedesk.agent                      # interactive warm WebSocket REPL
-  .venv/bin/python -m livedesk.agent --brain terra "..."  # force GPT-6.1 Terra Fast every step
-  .venv/bin/python -m livedesk.agent --brain luna "..."   # force GPT-6 Luna Fast every step
+  .venv/bin/python -m poltermouse.agent "Open Calculator, compute 482 * 19, and tell me the result"
+  .venv/bin/python -m poltermouse.agent                      # interactive warm WebSocket REPL
+  .venv/bin/python -m poltermouse.agent --brain terra "..."  # force GPT-6.1 Terra Fast every step
+  .venv/bin/python -m poltermouse.agent --brain luna "..."   # force GPT-6 Luna Fast every step
 """
 from __future__ import annotations
 
@@ -13,12 +13,12 @@ import sys
 
 from . import safety_policy
 from .commands import plan_command
-from .config import PROVIDER_IDS, LiveDeskConfig
+from .config import PROVIDER_IDS, PoltermouseConfig, migrate_user_data
 from .skydive import SkydiveEngine, StepLog
 
 
 def load_key(path: str | None) -> str:
-    return LiveDeskConfig.load().resolve_api_key(path)
+    return PoltermouseConfig.load().resolve_api_key(path)
 
 
 def print_step(s: StepLog, secrets: list[str] | None = None) -> None:
@@ -33,6 +33,7 @@ def print_step(s: StepLog, secrets: list[str] | None = None) -> None:
 
 
 def main() -> None:
+    migrate_user_data()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("task", nargs="?", help="Task to execute (omit for warm interactive session)")
     ap.add_argument("--provider", default="openai_api", choices=PROVIDER_IDS,
@@ -60,7 +61,7 @@ def main() -> None:
     ap.add_argument("--openai-key-file", help="Path to file containing OpenAI API key")
     args = ap.parse_args()
 
-    cfg = LiveDeskConfig.load()
+    cfg = PoltermouseConfig.load()
     key = load_key(args.openai_key_file)
 
     secrets = cfg.configured_secrets()
@@ -93,7 +94,7 @@ def main() -> None:
     if not args.task or not plan_command(args.task):
         engine.warmup()
     print(
-        f"LiveDesk Skydive ready: {engine.feed.screen_w}x{engine.feed.screen_h} ({engine.feed.backend}), "
+        f"Poltermouse Skydive ready: {engine.feed.screen_w}x{engine.feed.screen_h} ({engine.feed.backend}), "
         f"brain={args.brain}, tier={args.tier}, pure_mk={pure_mk}, auto_window={not args.no_focus_window}"
     )
     if engine.safety:

@@ -1,4 +1,4 @@
-# LiveDesk Manual Verification Checklist
+# Poltermouse Manual Verification Checklist
 
 Target platform: **Windows 11** (Per-Monitor V2 DPI, Win32 `SendInput` + `WH_KEYBOARD_LL`/`WH_MOUSE_LL` hooks, DPAPI, SAPI TTS).  
 Notes for **Linux X11** are included where behavior differs.
@@ -20,7 +20,7 @@ Notes for **Linux X11** are included where behavior differs.
 ## 1. Setup & Mode Verification
 
 ### 1.1 Pure Mouse & Keyboard Default vs Full Mode
-- [ ] **Default ON:** Launch LiveDesk with a fresh config (`%USERPROFILE%\.livedesk\config.json` removed or backed up).
+- [ ] **Default ON:** Launch Poltermouse with a fresh config (`%USERPROFILE%\.poltermouse\config.json` removed or backed up).
   - **Expected:** Dock mode badge displays **`M&K`**; Preferences → Limits & Bench shows *Pure Mouse & Keyboard mode (Recommended)* **ON**.
   - **Pass/Fail:** Badge = `M&K`, toggle checked by default.
 - [ ] **DOM Bridge & Macros Disabled in Pure M&K:** Open Preferences → Limits & Bench while Pure M&K is **ON**.
@@ -32,10 +32,10 @@ Notes for **Linux X11** are included where behavior differs.
 
 ### 1.2 DPAPI Key Storage (Windows)
 - [ ] Enter an API key (OpenAI / Gemini / DeepSeek) in Preferences → Models & Keys and save.
-- [ ] Inspect `%USERPROFILE%\.livedesk\config.json` in a text editor.
+- [ ] Inspect `%USERPROFILE%\.poltermouse\config.json` in a text editor.
   - **Expected (Windows):** `openai_api_key` / `gemini_api_key` / `deepseek_api_key` values start with **`dpapi:`** followed by base64 ciphertext — **never plaintext**.
   - **Note (Linux X11):** DPAPI is Win32-only; config file permissions should be `0600`.
-- [ ] Restart LiveDesk and open Preferences → Models & Keys.
+- [ ] Restart Poltermouse and open Preferences → Models & Keys.
   - **Expected:** Key reloads cleanly and API calls authenticate without re-entry.
   - **Pass/Fail:** Ciphertext at rest + working decrypt on restart.
 
@@ -44,8 +44,8 @@ Notes for **Linux X11** are included where behavior differs.
   - **Expected:** Floating Command Dock toggles hide/show immediately.
 - [ ] Press **`Alt+Shift+L`**.
   - **Expected:** Live Voice session starts/ends immediately.
-- [ ] **Collision check:** Temporarily bind `Ctrl+Shift+Space` or `Alt+Shift+L` in another app (e.g. PowerToys/IDE) and launch LiveDesk.
-  - **Expected:** System tray tooltip changes to *"LiveDesk — Desktop Operator (global hotkey partially unavailable)"* and the dock orb tooltip shows *"Alt+Shift+L unavailable"* when `toggle_live` failed to register.
+- [ ] **Collision check:** Temporarily bind `Ctrl+Shift+Space` or `Alt+Shift+L` in another app (e.g. PowerToys/IDE) and launch Poltermouse.
+  - **Expected:** System tray tooltip changes to *"Poltermouse — Desktop Operator (global hotkey partially unavailable)"* and the dock orb tooltip shows *"Alt+Shift+L unavailable"* when `toggle_live` failed to register.
   - **Note (Linux X11):** X11 uses `XGrabKey` ignoring CapsLock/NumLock; verify no crash if keysyms are unavailable.
   - **Pass/Fail:** Both hotkeys work when free, and partial-registration warning appears on conflict.
 
@@ -86,9 +86,9 @@ Notes for **Linux X11** are included where behavior differs.
 - [ ] **Stop Current Task** (red square button, dock menu, tray menu, or `Esc`):
   - **Expected:** Stops active task **only**. If Live Voice is connected, voice stays connected and returns to `listening`/`muted` (toast/orb flashes `Stopped`, then returns to listening).
 - [ ] **End Live Session** (phone-off button, dock/tray menu):
-  - **Expected:** Disconnects voice & stops mic/video capture; Live Orb hides; LiveDesk Dock remains open in `idle`.
+  - **Expected:** Disconnects voice & stops mic/video capture; Live Orb hides; Poltermouse Dock remains open in `idle`.
   - *Known check:* Watch for UI freeze (2–6s) while worker threads join on End Live Session.
-- [ ] **Quit LiveDesk** (dock X / `Ctrl+Q`, tray menu, Preferences Quit button):
+- [ ] **Quit Poltermouse** (dock X / `Ctrl+Q`, tray menu, Preferences Quit button):
   - **Expected:** Stops voice, closes engine/overlay/hotkeys, restores OS cursors, exits process completely (no leftover tray icon or python overlay subprocess in Task Manager).
   - **Pass/Fail:** Each of the three controls has strictly its scoped effect.
 
@@ -102,9 +102,9 @@ Test **both** `gpt-live-1.2` (WebRTC) and `local_free` (Whisper + subscription) 
 - [ ] Click orb / `Alt+Shift+L`.
   - **Expected:** Top-center Live Orb appears (`Connecting` → `Listening`); dock timer updates (`0:01 · … tok`); live screen video streams (no repeated screenshot capture loop).
 - [ ] Speak a command (e.g. *"Open a new browser tab and go to example.com"*).
-  - **Expected:** LiveDesk responds concisely and executes the desktop actions itself.
-- [ ] **Speaker self-echo & barge-in:** While LiveDesk is speaking a reply, verify its own speaker audio does **not** trigger false self-interruption. Then speak over LiveDesk loudly.
-  - **Expected:** Playback stops immediately (`clear_playback`) and LiveDesk listens to your new input.
+  - **Expected:** Poltermouse responds concisely and executes the desktop actions itself.
+- [ ] **Speaker self-echo & barge-in:** While Poltermouse is speaking a reply, verify its own speaker audio does **not** trigger false self-interruption. Then speak over Poltermouse loudly.
+  - **Expected:** Playback stops immediately (`clear_playback`) and Poltermouse listens to your new input.
 - [ ] **Live steering by voice:** While a desktop task is running, say *"Stop clicking that, open Notepad instead"*.
   - **Expected:** Live task adapts mid-flight.
 - [ ] **Spoken stop command:** Say *"Stop"* / *"Cancel"* during an active action.
@@ -143,7 +143,7 @@ Test **both** `gpt-live-1.2` (WebRTC) and `local_free` (Whisper + subscription) 
   - **Expected:** Interpolated smooth motion (no instant teleport breaking drag targets), and mouse button is **guaranteed released** at the destination.
 - [ ] **Window Switching:** Ask to switch between two open apps using `Alt+Tab` (Pure M&K).
   - **Expected:** Foreground window switches properly; subsequent typing goes to the newly focused window.
-- [ ] **UIPI Elevated Window Warning (Windows):** Open an elevated app (e.g. Administrator Command Prompt or Task Manager) and instruct LiveDesk to click/type in it.
+- [ ] **UIPI Elevated Window Warning (Windows):** Open an elevated app (e.g. Administrator Command Prompt or Task Manager) and instruct Poltermouse to click/type in it.
   - **Expected:** Fails cleanly with **`Input blocked by Windows UIPI (elevated/protected window)`** instead of silently succeeding or crashing.
 - [ ] **Physical User Takeover (Input Precedence):**
   - [ ] Start a multi-step task and **move the physical mouse** >110 px.
@@ -160,7 +160,7 @@ Test **both** `gpt-live-1.2` (WebRTC) and `local_free` (Whisper + subscription) 
 
 ## 5. On-Screen Annotations
 
-Ask LiveDesk to draw each annotation kind on top of a visible app (e.g. Notepad or a browser page):
+Ask Poltermouse to draw each annotation kind on top of a visible app (e.g. Notepad or a browser page):
 
 - [ ] **`text`:** Floating frosted text note appears at target coordinates with crisp wrapping and left ink bar.
 - [ ] **`pen` / `freehand`:** Smooth curved stroke following `points` JSON array (no jagged segments).
@@ -207,9 +207,9 @@ Repeat key checks across **100%**, **125%**, **150%**, and **200%** Windows disp
 ### 7.1 Consequential Action Approval Dialog
 - [ ] **Deny-Default:** Trigger a risky key combo (e.g. `Alt+F4`, `Ctrl+Q`, `Shift+Delete`) or destructive text command (e.g. `rm -rf`, `del /s`, `reg delete`).
   - **Expected:** Approval dialog pops up, shows redacted reason + category, and **`Deny` button has keyboard focus** (pressing `Enter` or `Esc` denies).
-- [ ] **Consequential Click:** Ask LiveDesk to click a button labeled `"Delete"`, `"Place Order"`, `"Send"`, or `"Uninstall"`.
+- [ ] **Consequential Click:** Ask Poltermouse to click a button labeled `"Delete"`, `"Place Order"`, `"Send"`, or `"Uninstall"`.
   - **Expected:** Approval dialog appears **before** click executes (when OCR grounder reads the label; note: verify behavior in Pure M&K and if OCR is unavailable).
-- [ ] **Approval Unblocking on Cancel / Timeout:** Open an approval dialog, then click **Stop** / `Esc` / **Quit LiveDesk** (or close dialog with window X).
+- [ ] **Approval Unblocking on Cancel / Timeout:** Open an approval dialog, then click **Stop** / `Esc` / **Quit Poltermouse** (or close dialog with window X).
   - **Expected:** Approval dialog closes immediately, returns `Deny`, worker thread unblocks cleanly with zero hang.
 - [ ] **Allow Once:** Click Allow once on a safe test trigger (e.g. `Ctrl+Q` on an empty Notepad or disposable test window).
   - **Expected:** Action executes once; next risky action prompts again.
@@ -218,16 +218,16 @@ Repeat key checks across **100%**, **125%**, **150%**, and **200%** Windows disp
 - [ ] Type or trigger a command/error containing a fake secret (e.g. `sk-test1234567890abcdef`, `Bearer abcdef12345`, `password=supersecret`, `AIzaSyTestKey1234567890123456`, or a valid-Luhn test card string / `OTP 123456`).
 - [ ] Check:
   - [ ] Dock **HudToast** / **ProgressPill** / **TaskPopover** / **ApprovalDialog** show **`[REDACTED]`** instead of the secret.
-  - [ ] `%USERPROFILE%\.livedesk\live.log` contains no plaintext secret or transcript text.
-  - [ ] `%USERPROFILE%\.livedesk\config.json` `command_history` does **not** persist sensitive commands/secrets.
-  - **Note (Linux X11):** Verify `~/.livedesk/live.log` has `0600` permissions.
+  - [ ] `%USERPROFILE%\.poltermouse\live.log` contains no plaintext secret or transcript text.
+  - [ ] `%USERPROFILE%\.poltermouse\config.json` `command_history` does **not** persist sensitive commands/secrets.
+  - **Note (Linux X11):** Verify `~/.poltermouse/live.log` has `0600` permissions.
 
 ### 7.3 Capture Cleanup & Cursor Visibility
 - [ ] **End Live Session cleanup:** Start Live Voice, confirm mic indicator in Windows Taskbar is ON, then click **End Live Session**.
   - **Expected:** Windows mic privacy indicator turns OFF, Live Orb disappears, no WebRTC video/audio capture continues.
-- [ ] **Cursor visibility after Normal Quit:** Start a task with *Transform system cursor* ON, then quit LiveDesk normally.
+- [ ] **Cursor visibility after Normal Quit:** Start a task with *Transform system cursor* ON, then quit Poltermouse normally.
   - **Expected:** Standard Windows OS Arrow / I-Beam / Hand cursors are immediately visible and normal.
-- [ ] **Cursor visibility after Forced Stop / Task Kill:** Start a task while AI cursor is active and force-kill the `livedesk` overlay subprocess (or click Stop abruptly).
+- [ ] **Cursor visibility after Forced Stop / Task Kill:** Start a task while AI cursor is active and force-kill the `poltermouse` overlay subprocess (or click Stop abruptly).
   - **Expected:** Parent-side `restore_system_cursors()` (`SPI_SETCURSORS`) restores normal Windows cursors; verify cursor does not remain invisible.
   - **Pass/Fail:** Zero unredacted secrets, zero stuck approvals, mic/video stops on end session, OS cursor always visible.
 

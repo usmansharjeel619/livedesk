@@ -13,15 +13,15 @@ from unittest.mock import Mock, call, patch
 
 import numpy as np
 
-from livedesk.a11y import A11yNode, ControlReader
-from livedesk.a11y_worker import windows_nodes
-from livedesk.backends import ActionStream, ClaudeCodeBackend, CodexSubBackend, TurnResult, parse_action_json
-from livedesk.commands import document_search, plan_command, site_request
-from livedesk.executor import ActionRejected, UserAbort
-from livedesk.grounding import TargetReader
-from livedesk.local_voice import LocalVoiceSession
-from livedesk.overlay import supports_click_through
-from livedesk.skydive import ViewFrame
+from poltermouse.a11y import A11yNode, ControlReader
+from poltermouse.a11y_worker import windows_nodes
+from poltermouse.backends import ActionStream, ClaudeCodeBackend, CodexSubBackend, TurnResult, parse_action_json
+from poltermouse.commands import document_search, plan_command, site_request
+from poltermouse.executor import ActionRejected, UserAbort
+from poltermouse.grounding import TargetReader
+from poltermouse.local_voice import LocalVoiceSession
+from poltermouse.overlay import supports_click_through
+from poltermouse.skydive import ViewFrame
 from tests.test_skydive_parity import _make_engine, _make_mock_feed
 
 
@@ -54,7 +54,7 @@ class RoutingTests(unittest.TestCase):
         self.eng.control_reader.scan.assert_not_called()
 
     def test_finished_task_drops_an_older_paused_checkpoint(self):
-        from livedesk.skydive import TaskCheckpoint
+        from poltermouse.skydive import TaskCheckpoint
         self.eng.last_checkpoint = TaskCheckpoint(
             task="Make a table", step=1, max_steps=40, last_actions=[], active_window="Doc",
             reason="Declined", timestamp=time.time(), history=[])
@@ -158,7 +158,7 @@ class RoutingTests(unittest.TestCase):
 
     def test_typed_request_is_about_the_application_behind_the_dock(self):
         app = self.eng.wm.active_window()
-        dock = SimpleNamespace(wid=99, title="LiveDesk", wm_class="app.py.LiveDesk", x=460, y=816, w=680, h=60,
+        dock = SimpleNamespace(wid=99, title="Poltermouse", wm_class="app.py.Poltermouse", x=460, y=816, w=680, h=60,
                                active=True)
         self.eng.wm.active_window.return_value = dock
         self.eng.wm.list_windows.return_value = [dock, app]
@@ -286,8 +286,8 @@ class RoutingTests(unittest.TestCase):
 
     def test_old_x11_shape_cannot_make_an_input_transparent_hud(self):
         x11, ext = Mock(), Mock()
-        with patch("livedesk.overlay.sys.platform", "linux"), \
-                patch("livedesk.overlay.ctypes.CDLL", side_effect=[x11, ext, x11, ext]):
+        with patch("poltermouse.overlay.sys.platform", "linux"), \
+                patch("poltermouse.overlay.ctypes.CDLL", side_effect=[x11, ext, x11, ext]):
             for version in (0, 1):
                 def query(display, major, minor):
                     major._obj.value = 1
@@ -302,8 +302,8 @@ class RoutingTests(unittest.TestCase):
         self.addCleanup(reader.close)
         proc = Mock()
         proc.stdout = io.BytesIO(b"")
-        with patch("livedesk.a11y.active_window_pid_x11", return_value=1), \
-                patch("livedesk.a11y.subprocess.Popen", return_value=proc):
+        with patch("poltermouse.a11y.active_window_pid_x11", return_value=1), \
+                patch("poltermouse.a11y.subprocess.Popen", return_value=proc):
             self.assertEqual(reader.scan(10, timeout_s=0.01), [])
         proc.kill.assert_called_once()
 
@@ -313,7 +313,7 @@ class ResearchTests(unittest.TestCase):
                "and research on Gemini's upcoming model. And write the report in the document.")
 
     def setUp(self):
-        with patch("livedesk.skydive.ChromeDOMBridge"), patch("livedesk.skydive.MacroCache"):
+        with patch("poltermouse.skydive.ChromeDOMBridge"), patch("poltermouse.skydive.MacroCache"):
             self.eng = _make_engine(pure_mouse_keyboard=False)
         self.addCleanup(self.eng.close)
         self.eng.dom.connected = False
@@ -416,10 +416,10 @@ class StreamingTests(unittest.TestCase):
             proc.stdout = iter(())
             return proc
 
-        patcher = patch("livedesk.backends.subprocess.Popen", side_effect=process)
+        patcher = patch("poltermouse.backends.subprocess.Popen", side_effect=process)
         started = patcher.start()
         self.addCleanup(patcher.stop)
-        with patch("livedesk.backends.shutil.which", return_value="claude"):
+        with patch("poltermouse.backends.shutil.which", return_value="claude"):
             backend = ClaudeCodeBackend(effort="none")
         self.addCleanup(backend.close)
         session = backend._fresh("rules")
@@ -484,7 +484,7 @@ class StreamingTests(unittest.TestCase):
             stuck.send.assert_called_once()
 
     def codex_stream(self):
-        with patch("livedesk.backends.shutil.which", return_value="codex"):
+        with patch("poltermouse.backends.shutil.which", return_value="codex"):
             backend = CodexSubBackend()
         self.addCleanup(backend.close)
         backend._srv_proc = Mock()
@@ -512,7 +512,7 @@ class StreamingTests(unittest.TestCase):
 
     def codex_server(self, silent=()):
         """A stand-in app-server. Turns whose number is in `silent` never answer."""
-        with patch("livedesk.backends.shutil.which", return_value="codex"):
+        with patch("poltermouse.backends.shutil.which", return_value="codex"):
             backend = CodexSubBackend()
         self.addCleanup(backend.close)
         backend._srv_proc = Mock()
@@ -627,7 +627,7 @@ class VoiceTests(unittest.TestCase):
         lv = LocalVoiceSession(on_run_task=Mock())
         whisper, ct = Mock(), Mock()
         ct.get_cuda_device_count.return_value = 1
-        with patch.dict(os.environ, LIVEDESK_WHISPER_DEVICE="auto"), \
+        with patch.dict(os.environ, POLTERMOUSE_WHISPER_DEVICE="auto"), \
                 patch.dict(sys.modules, {"ctranslate2": ct, "faster_whisper": whisper}), \
                 patch.object(lv, "_cuda_works", side_effect=subprocess.TimeoutExpired("probe", 10)):
             lv._load_whisper()
@@ -681,17 +681,17 @@ class VoiceTests(unittest.TestCase):
 
 class SilentRepliesTest(unittest.TestCase):
     def test_replies_are_written_not_spoken_by_default(self):
-        from livedesk.config import LiveDeskConfig
-        from livedesk.voice import GPTLiveSession
+        from poltermouse.config import PoltermouseConfig
+        from poltermouse.voice import GPTLiveSession
 
-        self.assertFalse(LiveDeskConfig().speak_replies)
+        self.assertFalse(PoltermouseConfig().speak_replies)
         captions = []
         lv = LocalVoiceSession(on_run_task=lambda t: "Report written.",
                                on_transcript=lambda who, text: captions.append((who, text)))
-        with patch("livedesk.local_voice.subprocess.Popen") as popen, \
-             patch("livedesk.local_voice.threading.Thread") as thread:
+        with patch("poltermouse.local_voice.subprocess.Popen") as popen, \
+             patch("poltermouse.local_voice.threading.Thread") as thread:
             lv._dispatch_utterance("write the report")
-        self.assertIn(("LiveDesk", "Report written."), captions)
+        self.assertIn(("Poltermouse", "Report written."), captions)
         popen.assert_not_called()
         thread.assert_not_called()
 

@@ -1,4 +1,4 @@
-"""Restrained, Skydive-grade vector QPainter renderer for LiveDesk's AI cursor & HUD.
+"""Restrained, Skydive-grade vector QPainter renderer for Poltermouse's AI cursor & HUD.
 
 Designed to match the quiet visual craft of OpenAI Skydive & macOS/Figma cursors:
   - `skydive`   : Obsidian-black sculpted arrow, razor-sharp white rim, subtle diffused halo
@@ -521,7 +521,7 @@ def draw_ai_cursor(
 
     # 4. Quiet minimalist pill tag (Figma / Skydive collaborator label)
     if badge_text:
-        clean = badge_text.replace("LiveDesk · ", "").strip() or "LiveDesk"
+        clean = badge_text.replace("Poltermouse · ", "").strip() or "Poltermouse"
         font = QtGui.QFont(ui_font_family(), 8)
         font.setWeight(QtGui.QFont.DemiBold)
         p.setFont(font)

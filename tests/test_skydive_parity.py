@@ -26,9 +26,9 @@ import numpy as np
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from livedesk import safety_policy, tools
-from livedesk.audio import AudioIO
-from livedesk.backends import (
+from poltermouse import safety_policy, tools
+from poltermouse.audio import AudioIO
+from poltermouse.backends import (
     BaseBackend,
     ClaudeCodeBackend,
     CodexSubBackend,
@@ -37,14 +37,16 @@ from livedesk.backends import (
     GeminiSubBackend,
     TurnResult,
 )
-from livedesk.config import LiveDeskConfig, _DPAPI_PREFIX, _protect_secret, _unprotect_secret
-from livedesk.desktop import WindowInfo
-from livedesk.dom_bridge import ChromeDOMBridge, _is_loopback_cdp_ws
-from livedesk.executor import ActionRejected
-from livedesk.local_voice import LocalVoiceSession
-from livedesk.macros import MacroCache
-from livedesk.overlay import Overlay, _parse_monitor_rect
-from livedesk.platform_win import (
+from poltermouse.config import (
+    PoltermouseConfig, _DPAPI_PREFIX, _protect_secret, _unprotect_secret, migrate_user_data,
+)
+from poltermouse.desktop import WindowInfo
+from poltermouse.dom_bridge import ChromeDOMBridge, _is_loopback_cdp_ws
+from poltermouse.executor import ActionRejected
+from poltermouse.local_voice import LocalVoiceSession
+from poltermouse.macros import MacroCache
+from poltermouse.overlay import Overlay, _parse_monitor_rect
+from poltermouse.platform_win import (
     AGENT_INPUT_SIGNATURE,
     KEYEVENTF_KEYUP,
     MOUSEEVENTF_LEFTUP,
@@ -52,11 +54,11 @@ from livedesk.platform_win import (
     _INPUT,
     _split_key_combo,
 )
-from livedesk.regions import Region
-from livedesk.screen import ScreenFeed
-from livedesk.skydive import SkydiveEngine, TaskCheckpoint, ViewFrame
-from livedesk.themes import THEMES
-from livedesk.voice import GPTLiveSession, _format_tool_toast
+from poltermouse.regions import Region
+from poltermouse.screen import ScreenFeed
+from poltermouse.skydive import SkydiveEngine, TaskCheckpoint, ViewFrame
+from poltermouse.themes import THEMES
+from poltermouse.voice import GPTLiveSession, _format_tool_toast
 
 
 def _make_mock_feed(
@@ -104,7 +106,7 @@ def _make_engine(
     if backend is None:
         b.step.return_value = TurnResult(calls=[("done", {"summary": "ok"})])
     with patch.multiple(
-        "livedesk.skydive",
+        "poltermouse.skydive",
         ScreenFeed=Mock(return_value=f),
         create_desktop_wm=Mock(return_value=w),
         create_executor=Mock(return_value=e),
@@ -163,7 +165,7 @@ class _FakeOverlay:
 # ---------------------------------------------------------------------------
 class PureMKModeTests(unittest.TestCase):
     def test_config_defaults_pure_mk_overlay_and_confirm(self):
-        cfg = LiveDeskConfig()
+        cfg = PoltermouseConfig()
         self.assertTrue(cfg.pure_mouse_keyboard)
         self.assertTrue(cfg.enable_overlay_tools)
         self.assertTrue(cfg.confirm_risky_actions)
@@ -307,7 +309,7 @@ class BatchingAndBackendsTests(unittest.TestCase):
         fake_client = Mock(is_closed=False)
         fake_client.post.return_value = fake_resp
 
-        with patch("livedesk.backends.httpx.Client", return_value=fake_client):
+        with patch("poltermouse.backends.httpx.Client", return_value=fake_client):
             be = GeminiApiBackend(api_key="AIzaTestKey123456789012345", model="gemini-2.5-flash", effort="none")
             be.reset_task("sys")
             res = be.step("click it", b"jpeg", "gemini-2.5-flash")
@@ -320,7 +322,7 @@ class BatchingAndBackendsTests(unittest.TestCase):
         self.assertEqual(kwargs["json"]["generationConfig"]["thinkingConfig"]["thinkingBudget"], 0)
 
     def test_codex_rpc_recv_until_uses_queue_not_select(self):
-        with patch("livedesk.backends.shutil.which", return_value="codex"):
+        with patch("poltermouse.backends.shutil.which", return_value="codex"):
             be = CodexSubBackend(model="gpt-6-luna", effort="none")
         self.addCleanup(be.close)
 
@@ -343,20 +345,20 @@ class BatchingAndBackendsTests(unittest.TestCase):
         self.assertTrue(base._cancelled)
 
         fake_client = Mock(is_closed=False)
-        with patch("livedesk.backends.httpx.Client", return_value=fake_client):
+        with patch("poltermouse.backends.httpx.Client", return_value=fake_client):
             g = GeminiApiBackend(api_key="AIzaTestKey123456789012345")
             g.cancel()
             self.assertTrue(g._cancelled)
             fake_client.close.assert_called()
 
         fake_client2 = Mock(is_closed=False)
-        with patch("livedesk.backends.httpx.Client", return_value=fake_client2):
+        with patch("poltermouse.backends.httpx.Client", return_value=fake_client2):
             d = DeepSeekApiBackend(api_key="sk-deepseek-test-1234567890")
             d.cancel()
             self.assertTrue(d._cancelled)
             fake_client2.close.assert_called()
 
-        with patch("livedesk.backends.shutil.which", return_value="claude"):
+        with patch("poltermouse.backends.shutil.which", return_value="claude"):
             c = ClaudeCodeBackend()
             session = Mock()
             c._proc = session
@@ -364,7 +366,7 @@ class BatchingAndBackendsTests(unittest.TestCase):
             self.assertTrue(c._cancelled)
             session.close.assert_called_once()
 
-        with patch("livedesk.backends.shutil.which", return_value="codex"):
+        with patch("poltermouse.backends.shutil.which", return_value="codex"):
             cx = CodexSubBackend()
             self.addCleanup(cx.close)
             cx_exec = Mock()
@@ -373,7 +375,7 @@ class BatchingAndBackendsTests(unittest.TestCase):
             self.assertTrue(cx._cancelled)
             cx_exec.terminate.assert_called_once()
 
-        with patch("livedesk.backends.shutil.which", side_effect=["gemini", None]):
+        with patch("poltermouse.backends.shutil.which", side_effect=["gemini", None]):
             gs = GeminiSubBackend()
             self.addCleanup(gs.close)
             gs_proc = Mock()
@@ -446,7 +448,7 @@ class WinInputAndMultiMonitorTests(unittest.TestCase):
         user32.GetAsyncKeyState.return_value = 0
         user32.VkKeyScanW.return_value = -1
 
-        with patch("livedesk.platform_win.enable_windows_dpi_awareness"):
+        with patch("poltermouse.platform_win.enable_windows_dpi_awareness"):
             ex = WinExecutor(scale=1.0, allow_keys=True)
         ex._user32 = user32
         return ex, user32, sent_events
@@ -495,7 +497,7 @@ class WinInputAndMultiMonitorTests(unittest.TestCase):
 
         # Smooth multi-step drag produces multiple intermediate move events and releases button
         events.clear()
-        with patch("livedesk.platform_win.time.sleep"):
+        with patch("poltermouse.platform_win.time.sleep"):
             ex.run({"type": "drag", "path": [(10, 20), (150, 220)]})
         move_events = [e for e in events if e.type == 0 and (e.u.mi.dwFlags & 0x0001)]
         self.assertGreaterEqual(len(move_events), 15)  # start + 14 intermediate steps
@@ -538,7 +540,7 @@ class WinInputAndMultiMonitorTests(unittest.TestCase):
             "history": ["s1: click(10,20) [CHANGED]"],
         }
 
-        with patch("livedesk.skydive.restore_system_cursors") as mock_restore:
+        with patch("poltermouse.skydive.restore_system_cursors") as mock_restore:
             eng.pause_task("User pressed pause")
             self.assertTrue(eng.is_paused)
             self.assertFalse(eng._pause_event.is_set())
@@ -591,7 +593,7 @@ class AnnotationAndOverlayTests(unittest.TestCase):
 
     def test_qpainter_renders_all_kinds_across_all_themes(self):
         from PyQt5 import QtGui
-        from livedesk.cursor_art import CalloutAnnotation, draw_annotations
+        from poltermouse.cursor_art import CalloutAnnotation, draw_annotations
 
         now = 100.0
         anns = [
@@ -623,7 +625,7 @@ class AnnotationAndOverlayTests(unittest.TestCase):
             self.assertGreater(int(arr.max()), 0, f"Theme {tid} produced blank render")
 
     def test_bounds_intersects_rect_and_overlay_eraser_ipc(self):
-        from livedesk.cursor_art import CalloutAnnotation, annotation_bounds, annotation_intersects_rect
+        from poltermouse.cursor_art import CalloutAnnotation, annotation_bounds, annotation_intersects_rect
 
         pen = CalloutAnnotation(x=100, y=100, kind="pen", points=[(100, 100), (200, 200)], size=4, id="p1")
         bx, by, bw, bh = annotation_bounds(pen)
@@ -820,8 +822,8 @@ class VoiceAndSessionCleanupTests(unittest.IsolatedAsyncioTestCase):
         # Interrupted TTS must NOT add the 350 ms echo tail
         mock_proc = Mock()
         mock_proc.wait.side_effect = lambda timeout=12.0: (lv._stop_tts(), 0)[1]
-        with patch("livedesk.local_voice.shutil.which", return_value="fake_tts"), \
-             patch("livedesk.local_voice.subprocess.Popen", return_value=mock_proc):
+        with patch("poltermouse.local_voice.shutil.which", return_value="fake_tts"), \
+             patch("poltermouse.local_voice.subprocess.Popen", return_value=mock_proc):
             lv._speak("Hello world")
         self.assertEqual(lv._tts_end_t, 0.0)
         self.assertFalse(lv.is_speaking)
@@ -888,7 +890,7 @@ class SecurityConfigDomMacroTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d:
             cfg_path = Path(d) / "config.json"
-            cfg = LiveDeskConfig(
+            cfg = PoltermouseConfig(
                 openai_api_key=secret,
                 command_history=["Open Notepad", "type password=mysecretvalue"],
             )
@@ -897,13 +899,13 @@ class SecurityConfigDomMacroTests(unittest.TestCase):
             self.assertEqual(raw_json["command_history"], ["Open Notepad"])
             if sys.platform == "win32":
                 self.assertTrue(raw_json["openai_api_key"].startswith(_DPAPI_PREFIX))
-            loaded = LiveDeskConfig.load(cfg_path)
+            loaded = PoltermouseConfig.load(cfg_path)
             self.assertEqual(loaded.openai_api_key, secret)
 
             # Legacy plaintext file loads cleanly
             legacy = {"openai_api_key": "sk-legacy-plaintext-123456", "pure_mouse_keyboard": True}
             cfg_path.write_text(json.dumps(legacy), encoding="utf-8")
-            loaded_legacy = LiveDeskConfig.load(cfg_path)
+            loaded_legacy = PoltermouseConfig.load(cfg_path)
             self.assertEqual(loaded_legacy.openai_api_key, "sk-legacy-plaintext-123456")
 
     def test_dom_bridge_rejects_missing_origin_and_non_loopback_cdp(self):
@@ -947,7 +949,7 @@ class OffscreenQtUiTests(unittest.TestCase):
         cls.app = _ensure_qapp()
 
     def test_dock_state_transitions(self):
-        from livedesk.app import SkydiveDock
+        from poltermouse.app import SkydiveDock
 
         dock = SkydiveDock(THEMES["graphite"])
         self.addCleanup(dock.close)
@@ -964,11 +966,11 @@ class OffscreenQtUiTests(unittest.TestCase):
 
     def test_settings_dialog_pure_mk_disables_dom_and_isolated_eye_toggle(self):
         from PyQt5 import QtWidgets
-        from livedesk.app import SettingsDialog
+        from poltermouse.app import SettingsDialog
 
-        cfg = LiveDeskConfig()
-        with patch("livedesk.app.list_input_devices", return_value=[]), \
-             patch("livedesk.app.check_mic_health", return_value=""):
+        cfg = PoltermouseConfig()
+        with patch("poltermouse.app.list_input_devices", return_value=[]), \
+             patch("poltermouse.app.check_mic_health", return_value=""):
             dlg = SettingsDialog(cfg, THEMES["graphite"])
         self.addCleanup(dlg.close)
 
@@ -994,7 +996,7 @@ class OffscreenQtUiTests(unittest.TestCase):
 
     def test_approval_dialog_deny_default_and_redaction(self):
         from PyQt5 import QtWidgets
-        from livedesk.app import ApprovalDialog
+        from poltermouse.app import ApprovalDialog
 
         dlg = ApprovalDialog("Run command with sk-1234567890abcdefghij", THEMES["graphite"], extra_secrets=["MY_CUSTOM_SEC"])
         self.addCleanup(dlg.close)
@@ -1005,7 +1007,7 @@ class OffscreenQtUiTests(unittest.TestCase):
 
     def test_confirm_risky_sync_unblocks_on_abort_without_deadlock(self):
         from PyQt5 import QtCore
-        from livedesk.app import SkydiveController, _UiBridge
+        from poltermouse.app import SkydiveController, _UiBridge
 
         ctrl = SkydiveController.__new__(SkydiveController)
         QtCore.QObject.__init__(ctrl)
@@ -1026,7 +1028,7 @@ class OffscreenQtUiTests(unittest.TestCase):
 
     def test_queue_enqueue_remove_and_idempotent_shutdown(self):
         from PyQt5 import QtCore
-        from livedesk.app import SkydiveController
+        from poltermouse.app import SkydiveController
 
         ctrl = SkydiveController.__new__(SkydiveController)
         QtCore.QObject.__init__(ctrl)
@@ -1058,10 +1060,67 @@ class OffscreenQtUiTests(unittest.TestCase):
         ctrl._remove_queued_task(0)
         self.assertEqual(ctrl._task_queue, ["Task B"])
 
-        with patch("livedesk.app.restore_system_cursors") as mock_restore:
+        with patch("poltermouse.app.restore_system_cursors") as mock_restore:
             ctrl._shutdown_once()
             ctrl._shutdown_once()  # idempotent second call
             self.assertEqual(mock_restore.call_count, 1)
+
+
+class UserDataMigrationTests(unittest.TestCase):
+    """Every case runs in a temporary home, never the real one."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        self.old = self.home / ".livedesk"
+        self.new = self.home / ".poltermouse"
+
+    def _old_data(self):
+        self.old.mkdir()
+        (self.old / "config.json").write_text('{"theme": "paper"}', encoding="utf-8")
+        (self.old / "macros.json").write_text("[]", encoding="utf-8")
+
+    def test_copies_once_and_keeps_old_folder(self):
+        self._old_data()
+        self.assertTrue(migrate_user_data(self.home))
+        self.assertEqual(PoltermouseConfig.load(self.new / "config.json").theme, "paper")
+        self.assertTrue((self.new / "macros.json").exists())
+        self.assertTrue((self.old / "config.json").exists())
+        # Removing the new settings later (a fresh-config check) must not bring the old ones back.
+        (self.new / "config.json").unlink()
+        self.assertFalse(migrate_user_data(self.home))
+        self.assertFalse((self.new / "config.json").exists())
+        self.assertEqual(sorted(p.name for p in self.home.iterdir()), [".livedesk", ".poltermouse"])
+
+    def test_never_overwrites_existing_settings(self):
+        self._old_data()
+        self.new.mkdir()
+        (self.new / "config.json").write_text('{"theme": "midnight"}', encoding="utf-8")
+        self.assertFalse(migrate_user_data(self.home))
+        self.assertEqual(PoltermouseConfig.load(self.new / "config.json").theme, "midnight")
+        self.assertFalse((self.new / "macros.json").exists())
+
+    def test_fills_a_folder_that_holds_only_logs(self):
+        self._old_data()
+        (self.old / "live.log").write_text("old", encoding="utf-8")
+        self.new.mkdir()
+        (self.new / "live.log").write_text("new", encoding="utf-8")
+        self.assertTrue(migrate_user_data(self.home))
+        self.assertEqual((self.new / "live.log").read_text(encoding="utf-8"), "new")
+        self.assertEqual(PoltermouseConfig.load(self.new / "config.json").theme, "paper")
+
+    def test_nothing_to_migrate(self):
+        self.assertFalse(migrate_user_data(self.home))
+        self.assertFalse(self.new.exists())
+
+    def test_failure_keeps_old_data_and_leaves_nothing_behind(self):
+        self._old_data()
+        with patch("poltermouse.config.shutil.copytree", side_effect=OSError("disk full")), \
+             patch("sys.stderr"):
+            self.assertFalse(migrate_user_data(self.home))
+        self.assertTrue((self.old / "config.json").exists())
+        self.assertEqual([p.name for p in self.home.iterdir()], [".livedesk"])
 
 
 if __name__ == "__main__":

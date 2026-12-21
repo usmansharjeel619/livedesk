@@ -8,13 +8,13 @@ from pathlib import Path
 
 from PyQt5.QtWidgets import QApplication, QLabel
 
-from livedesk.config import CONFIG_PATH, LiveDeskConfig
-from livedesk.skydive import SkydiveEngine
+from poltermouse.config import CONFIG_PATH, PoltermouseConfig
+from poltermouse.skydive import SkydiveEngine
 
 
 def run(config_path):
     app = QApplication([])
-    cfg = LiveDeskConfig.load(config_path)
+    cfg = PoltermouseConfig.load(config_path)
     engine = SkydiveEngine(key=cfg.resolve_api_key(), full_width=512, use_overlay=False,
                            confirm_cb=lambda _: False)
     windows = []

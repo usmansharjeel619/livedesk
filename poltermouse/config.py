@@ -1,4 +1,4 @@
-"""Persistent cross-platform configuration for LiveDesk (~/.livedesk/config.json)."""
+"""Persistent cross-platform configuration for Poltermouse (~/.poltermouse/config.json)."""
 from __future__ import annotations
 
 import base64
@@ -13,8 +13,10 @@ from pathlib import Path
 
 from .safety_policy import contains_secret_or_sensitive_input
 
-CONFIG_DIR = Path.home() / ".livedesk"
+CONFIG_DIR = Path.home() / ".poltermouse"
 CONFIG_PATH = CONFIG_DIR / "config.json"
+_OLD_DIR_NAME = ".livedesk"  # data folder used under the product's earlier name
+_MIGRATED_MARKER = "migrated-from-livedesk"
 
 _SECRET_FIELDS = ("openai_api_key", "gemini_api_key", "deepseek_api_key")
 _DPAPI_PREFIX = "dpapi:"
@@ -67,7 +69,7 @@ def _protect_secret(value: str) -> str:
         out_blob = _DATA_BLOB()
         ok = _crypt32.CryptProtectData(
             ctypes.byref(in_blob),
-            "LiveDeskSecret",
+            "PoltermouseSecret",
             None,
             None,
             None,
@@ -117,6 +119,41 @@ def _unprotect_secret(value: str) -> str:
                 _kernel32.LocalFree(ctypes.cast(out_blob.pbData, ctypes.c_void_p))
     except Exception:
         return ""
+
+def migrate_user_data(home: Path | None = None) -> bool:
+    """One-time copy of settings, keys and macros from the earlier data folder.
+
+    Runs when the new folder is missing, or holds only log files (importing the voice module
+    creates one). Existing files are never overwritten and the old folder is left untouched.
+    Call it from a program entry point, never at import, so tests do not reach the real home.
+    """
+    home = Path.home() if home is None else Path(home)
+    old, new = home / _OLD_DIR_NAME, home / CONFIG_DIR.name
+    staging = None
+    try:
+        if not old.is_dir():
+            return False
+        if new.exists() and any(not p.name.startswith("live.log") for p in new.iterdir()):
+            return False
+        # Copy beside the target first, so a failure never leaves half a settings folder.
+        staging = Path(tempfile.mkdtemp(dir=home, prefix=".poltermouse-migrate-"))
+        shutil.copytree(old, staging, dirs_exist_ok=True)
+        (staging / _MIGRATED_MARKER).touch()
+        if not new.exists():
+            os.replace(staging, new)
+        else:
+            # The marker goes last: until it is there, the next start tries again.
+            for item in sorted(staging.iterdir(), key=lambda p: p.name == _MIGRATED_MARKER):
+                if not (new / item.name).exists():
+                    os.replace(item, new / item.name)
+    except (OSError, shutil.Error) as exc:
+        print(f"Poltermouse: could not copy settings from {old}: {exc}", file=sys.stderr)
+        return False
+    finally:
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
+    return True
+
 
 # Supported execution providers
 PROVIDERS = [
@@ -196,8 +233,8 @@ VOICES = [
 THEMES = ["graphite", "paper", "midnight"]
 CURSOR_STYLES = ["skydive", "porcelain", "precision"]
 
-# Optional extra key files (one key per file). Set LIVEDESK_OPENAI_KEY_FILE to add one.
-DEFAULT_KEY_FALLBACKS = [Path(p) for p in [os.environ.get("LIVEDESK_OPENAI_KEY_FILE", "")] if p]
+# Optional extra key files (one key per file). Set POLTERMOUSE_OPENAI_KEY_FILE to add one.
+DEFAULT_KEY_FALLBACKS = [Path(p) for p in [os.environ.get("POLTERMOUSE_OPENAI_KEY_FILE", "")] if p]
 
 
 def detect_cli_subscriptions() -> dict[str, str | None]:
@@ -210,7 +247,7 @@ def detect_cli_subscriptions() -> dict[str, str | None]:
 
 
 @dataclass
-class LiveDeskConfig:
+class PoltermouseConfig:
     provider: str = "openai_api"          # openai_api | codex_sub | claude_code | gemini_sub | gemini_api | deepseek_api
     openai_api_key: str = ""
     gemini_api_key: str = ""
@@ -358,7 +395,7 @@ class LiveDeskConfig:
             raise
 
     @classmethod
-    def load(cls, path: Path = CONFIG_PATH) -> "LiveDeskConfig":
+    def load(cls, path: Path = CONFIG_PATH) -> "PoltermouseConfig":
         if path.exists():
             try:
                 raw = json.loads(path.read_text(encoding="utf-8"))

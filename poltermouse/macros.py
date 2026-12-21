@@ -1,4 +1,4 @@
-"""Local Macro / Skill Replay Cache (~/.livedesk/macros.json).
+"""Local Macro / Skill Replay Cache (~/.poltermouse/macros.json).
 
 Learns verified, strictly deterministic, coordinate-free desktop recipes (e.g.
 multi-app workspace tiling, repeated launches, deterministic keyboard flows)

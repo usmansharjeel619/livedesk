@@ -7,4 +7,4 @@ if [ ! -x ".venv/bin/python" ]; then
   .venv/bin/pip install -r requirements.txt
 fi
 
-exec .venv/bin/python -m livedesk.app "$@"
+exec .venv/bin/python -m poltermouse.app "$@"

@@ -1,11 +1,11 @@
 """Skydive-style 60 FPS animated AI cursor & click-through desktop overlay (Linux X11 + Windows).
 
-Runs in an isolated PyQt5 subprocess (`python -m livedesk.overlay`) communicating
+Runs in an isolated PyQt5 subprocess (`python -m poltermouse.overlay`) communicating
 over non-blocking JSON-lines stdin so it never interferes with the main app loop
 and works identically from GUI, CLI, Voice, and Benchmark runners.
 
 Features:
-  - Replaces the system pointer while LiveDesk is operating (crash-safe XFixesHideCursor
+  - Replaces the system pointer while Poltermouse is operating (crash-safe XFixesHideCursor
     on Linux X11; SetSystemCursor + parent-side SPI_SETCURSORS restore on Windows)
   - Multi-monitor & Per-Monitor V2 DPI aware coordinate translation
   - 60 FPS antialiased glowing vector AI cursor (Skydive / Porcelain / Precision styles)
@@ -174,10 +174,10 @@ def _parse_monitor_rect(raw: str | None) -> tuple[int, int, int, int] | None:
 
 
 # ---------------------------------------------------------------------------
-# Crash-safe OS cursor hide/show while LiveDesk AI cursor is active
+# Crash-safe OS cursor hide/show while Poltermouse AI cursor is active
 # ---------------------------------------------------------------------------
 class _SystemCursorController:
-    """Hides the standard OS pointer while LiveDesk draws its glowing AI cursor."""
+    """Hides the standard OS pointer while Poltermouse draws its glowing AI cursor."""
 
     def __init__(self):
         self._hidden = False
@@ -274,7 +274,7 @@ class _SystemCursorController:
 
 
 # ---------------------------------------------------------------------------
-# Controller (used by SkydiveEngine & LiveDeskApp)
+# Controller (used by SkydiveEngine & PoltermouseApp)
 # ---------------------------------------------------------------------------
 class Overlay:
     """Non-blocking JSON-lines IPC controller for the 60 FPS AI cursor & HUD subprocess."""
@@ -296,7 +296,7 @@ class Overlay:
         self._ann_lock = threading.Lock()
 
         cmd = [
-            sys.executable, "-m", "livedesk.overlay",
+            sys.executable, "-m", "poltermouse.overlay",
             "--theme", theme_id,
             "--cursor", cursor_style,
             "--replace-cursor", "1" if replace_system_cursor else "0",
@@ -862,7 +862,7 @@ def _run_qt_overlay(
                     self.demo_end = now + dur
                     self.demo_last_click = 0.0
                     self._set_active(True)
-                    self.status_text = f"LiveDesk · {self.cursor_style.title()} Cursor"
+                    self.status_text = f"Poltermouse · {self.cursor_style.title()} Cursor"
                     self.status_color = self.theme.status_ok
                     dirty = True
 
@@ -876,12 +876,12 @@ def _run_qt_overlay(
                     self.target_y = cy + math.sin(t * 2.0) * 95.0
                     self.last_explicit_move = now
                     self.thinking = (now - self.demo_start) < 0.7
-                    self.badge_text = "LiveDesk · Thinking" if self.thinking else "LiveDesk · Gliding"
+                    self.badge_text = "Poltermouse · Thinking" if self.thinking else "Poltermouse · Gliding"
                     self.badge_until = now + 0.5
                     if now - self.demo_last_click > 0.95 and (now - self.demo_start) > 0.7:
                         self.demo_last_click = now
                         self.ripples.append(ClickRipple(self.cur_x, self.cur_y, now, 0.58, "Click"))
-                        self.badge_text = "LiveDesk · Click"
+                        self.badge_text = "Poltermouse · Click"
                         self.badge_until = now + 0.6
                     dirty = True
                 else:

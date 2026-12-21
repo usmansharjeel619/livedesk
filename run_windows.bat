@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 
 if not exist ".venv\Scripts\python.exe" (
-    echo Creating Python virtual environment for LiveDesk...
+    echo Creating Python virtual environment for Poltermouse...
     python -m venv .venv
     if errorlevel 1 (
         echo ERROR: Python 3.10+ not found on PATH. Install Python from https://python.org
@@ -14,6 +14,6 @@ if not exist ".venv\Scripts\python.exe" (
     ".venv\Scripts\pip.exe" install -r requirements.txt
 )
 
-echo Launching LiveDesk Desktop App (Windows Win32)...
-".venv\Scripts\python.exe" -m livedesk.app %*
+echo Launching Poltermouse Desktop App (Windows Win32)...
+".venv\Scripts\python.exe" -m poltermouse.app %*
 endlocal

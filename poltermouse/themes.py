@@ -1,4 +1,4 @@
-"""LiveDesk Editorial Theme System.
+"""Poltermouse Editorial Theme System.
 
 Three restrained, high-craft neutral themes (Graphite, Paper, Midnight Ink)
 inspired by ChatGPT Desktop, Linear, and Apple macOS—zero neon blue-slate

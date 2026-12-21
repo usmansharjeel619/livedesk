@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from unittest.mock import patch
 
-from livedesk.skydive import SkydiveEngine
+from poltermouse.skydive import SkydiveEngine
 
 # Ubuntu's system Python supplies GTK and exposes the button over AT-SPI.
 _RECEIVER = """

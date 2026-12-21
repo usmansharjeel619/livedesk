@@ -5,9 +5,9 @@ import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from livedesk.complex_tests import HTML_DENSE_SETTINGS, HTML_INVOICE_TABLE
-from livedesk.config import CONFIG_PATH, LiveDeskConfig
-from livedesk.skydive import SkydiveEngine
+from poltermouse.complex_tests import HTML_DENSE_SETTINGS, HTML_INVOICE_TABLE
+from poltermouse.config import CONFIG_PATH, PoltermouseConfig
+from poltermouse.skydive import SkydiveEngine
 
 
 def run(config_path, directory):
@@ -23,7 +23,7 @@ def run(config_path, directory):
                        "(leave all other checkboxes unchecked), click Apply Settings, and tell me the exact "
                        "code shown.", "CFG-OK-42A"),
     ]
-    config = LiveDeskConfig.load(config_path)
+    config = PoltermouseConfig.load(config_path)
     engine = SkydiveEngine(key=config.resolve_api_key(), full_width=512, window_width=512, quality=55,
                            use_overlay=False, use_safety=True, confirm_cb=lambda _: False)
     results = []

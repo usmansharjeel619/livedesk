@@ -1,8 +1,8 @@
-"""LiveDesk Circular Top-of-Screen Animated Live Orb (60 FPS, Cross-Platform).
+"""Poltermouse Circular Top-of-Screen Animated Live Orb (60 FPS, Cross-Platform).
 
 Appears centered at the top of the screen whenever GPT-Live Voice is active
 (or when running live desktop tasks), morphing smoothly at 60 FPS to reflect
-exactly what LiveDesk is doing:
+exactly what Poltermouse is doing:
   - connecting : rotating orbital arc
   - listening  : live mic-reactive acoustic bars & concentric breath rings
   - speaking   : flowing harmonic wave ribbons synced to speaker output amplitude
@@ -14,7 +14,7 @@ exactly what LiveDesk is doing:
 
 Interactions:
   - Click       : toggle Mute / Unmute
-  - Double-click: open / focus LiveDesk Studio
+  - Double-click: open / focus Poltermouse Studio
   - Drag        : reposition anywhere on screen
   - Right-click : quick menu (Mute, Stop Task, Open Studio, Disconnect Live)
 """
@@ -77,7 +77,7 @@ class LiveOrbWidget(QtWidgets.QWidget):
         self.setAttribute(QtCore.Qt.WA_ShowWithoutActivating, True)
         self.setMouseTracking(True)
         self.setCursor(QtCore.Qt.PointingHandCursor)
-        self.setToolTip("LiveDesk Live · Click: Mute · Double-click: Command Bar · Right-click: Menu · Drag: Move")
+        self.setToolTip("Poltermouse Live · Click: Mute · Double-click: Command Bar · Right-click: Menu · Drag: Move")
         self.setFixedSize(176, 128)
 
         self._timer = QtCore.QTimer(self)
@@ -514,7 +514,7 @@ class LiveOrbWidget(QtWidgets.QWidget):
         m_prefs = menu.addAction("Preferences...")
         m_disc = menu.addAction("Disconnect Live Voice")
         menu.addSeparator()
-        m_quit = menu.addAction("Quit LiveDesk")
+        m_quit = menu.addAction("Quit Poltermouse")
 
         chosen = menu.exec_(gpos)
         if chosen == m_mute:

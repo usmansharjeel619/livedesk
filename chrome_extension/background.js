@@ -1,4 +1,4 @@
-// LiveDesk Chrome MV3 Background Service Worker — loopback WebSocket bridge.
+// Poltermouse Chrome MV3 Background Service Worker — loopback WebSocket bridge.
 const WS_URL = "ws://127.0.0.1:18765";
 let ws = null;
 let reconnectTimer = null;

@@ -398,7 +398,7 @@ class DesktopWM:
     def _is_self_window(self, w: WindowInfo) -> bool:
         import os
         tl, cl = w.title.lower(), w.wm_class.lower()
-        if "livedesk" in tl or "livedesk" in cl:
+        if "poltermouse" in tl or "poltermouse" in cl:
             return True
         try:
             pid = self._window_pid(w.wid)
@@ -423,7 +423,7 @@ class DesktopWM:
             self.x11.XFlush(self.dpy)
 
     def close_windows_by_query(self, title: str = "", all_matching: bool = False) -> tuple[bool, str]:
-        """Gracefully close matching window(s) via EWMH _NET_CLOSE_WINDOW (never closes LiveDesk)."""
+        """Gracefully close matching window(s) via EWMH _NET_CLOSE_WINDOW (never closes Poltermouse)."""
         q = (title or "").strip().lower()
         wins = [w for w in self.list_windows() if not self._is_self_window(w)]
         if not wins:
@@ -578,7 +578,7 @@ class DesktopWM:
             u = raw
         exe = browser if shutil.which(browser) else ("firefox" if shutil.which("firefox") else "xdg-open")
         extra_flags: list[str] = []
-        if exe in ("google-chrome", "chromium") and os.environ.get("LIVEDESK_LOAD_CHROME_EXT") == "1":
+        if exe in ("google-chrome", "chromium") and os.environ.get("POLTERMOUSE_LOAD_CHROME_EXT") == "1":
             ext_dir = Path(__file__).resolve().parent.parent / "chrome_extension"
             if (ext_dir / "manifest.json").is_file():
                 extra_flags.extend([
@@ -657,7 +657,7 @@ class Clipboard:
         self._lock = threading.Lock()
         root_dir = Path(__file__).resolve().parent.parent
         self.proc = subprocess.Popen(
-            [sys.executable, "-m", "livedesk.desktop", "--clipboard-server"],
+            [sys.executable, "-m", "poltermouse.desktop", "--clipboard-server"],
             cwd=root_dir,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,

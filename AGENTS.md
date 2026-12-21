@@ -1,26 +1,26 @@
-# LiveDesk
+# Poltermouse
 
 Open-source alternative to OpenAI Skydive: a real-time AI operator that watches the screen, clicks, types and draws.
 Python, PyQt5. Linux (X11) and Windows. Models: OpenAI, Claude, Gemini, DeepSeek, or a Codex / Claude / Gemini CLI subscription.
 
-- Repo: https://github.com/usmansharjeel619/livedesk (public, MIT)
+- Repo: https://github.com/usmansharjeel619/poltermouse (public, MIT)
 - Local clone: `D:\Freelance Projects\livedesk` (this PC, Windows 11)
-- Website: https://usmansharjeel619.github.io/livedesk/ (GitHub Pages, deploys `site/` on push to `main`)
+- Website: https://usmansharjeel619.github.io/poltermouse/ (GitHub Pages, deploys `site/` on push to `main`)
 - Notion: [project](https://app.notion.com/p/43c8fe6dd3f681b1b8d2c5b8275de751), tasks in Engineering HQ > Completed work
 
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `livedesk/app.py` | Entry point (`python -m livedesk.app`): floating command dock, tray, preferences |
-| `livedesk/skydive.py` | Task engine |
-| `livedesk/tools.py` | Tool schemas and the Pure Mouse & Keyboard system prompt (single source) |
-| `livedesk/safety_policy.py` | Risky-action rules and secret redaction |
-| `livedesk/platform_win.py` | Windows input, window and clipboard backend |
-| `livedesk/backends.py` | CLI-subscription and Gemini / DeepSeek adapters |
-| `livedesk/voice.py`, `local_voice.py`, `audio.py` | Voice modes |
-| `livedesk/grounding.py` | On-screen text and icon finding (Tesseract / RapidOCR) |
-| `livedesk/dom_bridge.py`, `chrome_extension/` | Chrome DOM bridge (127.0.0.1:18765, CDP fallback on 9222) |
+| `poltermouse/app.py` | Entry point (`python -m poltermouse.app`): floating command dock, tray, preferences |
+| `poltermouse/skydive.py` | Task engine |
+| `poltermouse/tools.py` | Tool schemas and the Pure Mouse & Keyboard system prompt (single source) |
+| `poltermouse/safety_policy.py` | Risky-action rules and secret redaction |
+| `poltermouse/platform_win.py` | Windows input, window and clipboard backend |
+| `poltermouse/backends.py` | CLI-subscription and Gemini / DeepSeek adapters |
+| `poltermouse/voice.py`, `local_voice.py`, `audio.py` | Voice modes |
+| `poltermouse/grounding.py` | On-screen text and icon finding (Tesseract / RapidOCR) |
+| `poltermouse/dom_bridge.py`, `chrome_extension/` | Chrome DOM bridge (127.0.0.1:18765, CDP fallback on 9222) |
 | `tests/test_operator.py`, `tests/test_skydive_parity.py` | Offline tests (mocked input) |
 | `docs/manual_checklist.md` | Live checks to run by hand (none ticked yet) |
 | `run_windows.bat`, `run_linux.sh` | Launch scripts |
@@ -42,7 +42,7 @@ uv python install 3.12 --install-dir "$PWD\.python" --no-bin --no-registry
 .\.venv\Scripts\python.exe -m pip install --timeout 120 --retries 10 -r requirements.txt
 ```
 
-Test (also writes test events to `~\.livedesk\live.log`, reloads the normal Windows cursors and binds a loopback port):
+Test (also writes test events to `~\.poltermouse\live.log`, reloads the normal Windows cursors and binds a loopback port):
 
 ```powershell
 $env:QT_QPA_PLATFORM = 'offscreen'
@@ -55,43 +55,47 @@ Start (detached):
 $root = 'D:\Freelance Projects\livedesk'
 New-Item -ItemType Directory -Force "$root\logs" | Out-Null
 $env:PYTHONUTF8 = '1'; $env:PYTHONUNBUFFERED = '1'; $env:HF_HOME = "$root\.python\hf"   # keeps voice model downloads on D:
-Start-Process "$root\.venv\Scripts\pythonw.exe" -ArgumentList '-X','faulthandler','-m','livedesk.app' -WorkingDirectory $root `
-  -RedirectStandardOutput "$root\logs\livedesk.out.log" -RedirectStandardError "$root\logs\livedesk.err.log"
+Start-Process "$root\.venv\Scripts\pythonw.exe" -ArgumentList '-X','faulthandler','-m','poltermouse.app' -WorkingDirectory $root `
+  -RedirectStandardOutput "$root\logs\poltermouse.out.log" -RedirectStandardError "$root\logs\poltermouse.err.log"
 ```
 
-On this PC, double-clicking `logs\start-livedesk.cmd` (local, ignored) starts it without a console window.
+On this PC, double-clicking `logs\start-poltermouse.cmd` (local, ignored) starts it without a console window.
 `run_windows.bat` should also work now that `.venv` exists (not tried).
 
-Stop: the `×` on the dock, or tray icon > Quit LiveDesk. Forced stop:
+Stop: the `×` on the dock, or tray icon > Quit Poltermouse. Forced stop:
 
 ```powershell
-Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object CommandLine -match 'livedesk' |
+Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object CommandLine -match 'poltermouse' |
   ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 ```
 
 Force-stopping during a task can leave the mouse pointer invisible. Restore it with:
 
 ```powershell
-Add-Type -Name C -Namespace Ld -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d);'
-[Ld.C]::SystemParametersInfo(0x57, 0, [IntPtr]::Zero, 0)
+Add-Type -Name C -Namespace Pm -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d);'
+[Pm.C]::SystemParametersInfo(0x57, 0, [IntPtr]::Zero, 0)
 ```
 
 ## Rules
 
 - The app controls the real mouse and keyboard. Do not give it a task unless the owner asks.
-- Never put API keys in tracked files. The app keeps them in `~\.livedesk\config.json`.
+- Never put API keys in tracked files. The app keeps them in `~\.poltermouse\config.json`.
 - Commit, push or change the GitHub repo only when the owner asks.
 
 ## Current state (21 December 2026)
 
+- Renamed from LiveDesk to Poltermouse on 21 December 2026: package, `POLTERMOUSE_*` variables, `~/.poltermouse`,
+  Chrome extension, docs and site. On first start the app and its model CLIs copy `~/.livedesk` once
+  (`migrate_user_data` in `poltermouse/config.py`); the old folder is left in place. 117 of 117 offline tests pass.
+  The renamed app was not started. Screenshots (PNG and the site's WebP) still show the old name.
 - The Windows parity and Pure Mouse & Keyboard work was committed and pushed on 21 December 2026. It adds:
   - Pure Mouse & Keyboard mode, **on by default**: no shell, DOM, OCR-click, clipboard or app-launch tools, and
     no Chrome bridge or macro replay. CLI: `--pure-mk` / `--allow-shortcuts`.
   - Approval before risky keys, typed commands and clicks, secret redaction, and DPAPI-encrypted API keys.
   - Windows input and safety: release of held keys and buttons, global hotkeys, negative-origin monitors.
   - Pause, resume, steering and task queue; more on-screen drawing tools and a drawing eraser.
-  - The `msvcp140.dll` fix in `livedesk/__init__.py` (PyQt5's old copy crashed `onnxruntime` at start).
-- Tests: 68 of 68 pass on this PC. All 32 modules under `livedesk` compile and import.
+  - The `msvcp140.dll` fix in `poltermouse/__init__.py` (PyQt5's old copy crashed `onnxruntime` at start).
+- Tests: 68 of 68 pass on this PC. All 32 modules under `poltermouse` compile and import.
 - Not verified: the app was not started with these changes. No real task, provider or CLI backend, voice, hotkey,
   overlay drawing, approval dialog on a live screen or Chrome bridge was tried. Linux was not tested.
 - At the last setup check (20 December 2026) no API key was set and the default provider was OpenAI API.
@@ -103,8 +107,8 @@ Add-Type -Name C -Namespace Ld -MemberDefinition '[DllImport("user32.dll")] publ
 Done on the owner's Linux PC at `/mnt/4TB_Storage/livedesk` after comparing with
 [OsmoDive](https://github.com/shreyvaughn/osmodive). Method and numbers: `docs/performance.md`.
 
-- Local commands (`livedesk/commands.py`): exact requests such as "next tab" or "page down" run with no model call.
-- Read-only control names through AT-SPI / UI Automation (`livedesk/a11y.py`, `a11y_worker.py`).
+- Local commands (`poltermouse/commands.py`): exact requests such as "next tab" or "page down" run with no model call.
+- Read-only control names through AT-SPI / UI Automation (`poltermouse/a11y.py`, `a11y_worker.py`).
 - Local Voice: 20 ms chunks, early decode, CUDA Whisper with CPU fallback.
 - Codex and Claude Code backends stream actions, keep one session per task, prepare the next one while idle
   (one small fixed turn per task) and retry a silent round once before any action has run.
@@ -117,7 +121,7 @@ Done on the owner's Linux PC at `/mnt/4TB_Storage/livedesk` after comparing with
   was typed in its dock: 5.0 s with Codex and 3.8 s with Claude Code for a two-action task.
 - Not verified: Windows (none of this was run there), the real Google pages, voice with the new session warm-up,
   Gemini and DeepSeek backends, and long idle periods.
-- Seen, not fixed: after SIGTERM the app leaves its `livedesk.desktop --clipboard-server` child running.
+- Seen, not fixed: after SIGTERM the app leaves its `poltermouse.desktop --clipboard-server` child running.
 - To run anything with a model on Linux without touching the real desktop, copy the approach in
   `tests/research_bench.py`: `open_url` starts `google-chrome <url>`, which would open tabs in the owner's browser
   unless a wrapper with its own `--user-data-dir` is first in `PATH`.
@@ -133,7 +137,7 @@ Done on the owner's Linux PC at `/mnt/4TB_Storage/livedesk` after comparing with
 
 ## Known issues on Windows
 
-- `logs\livedesk.err.log` showed an unauthenticated Hugging Face Hub warning at start (20 December 2026).
+- The start-up error log showed an unauthenticated Hugging Face Hub warning at start (20 December 2026).
 - `libtesseract` is not loaded (the installed Tesseract is not found by name), so grounding uses RapidOCR only.
 - `docs/manual_checklist.md` section 3.2 says `app.py` does not pass pause / resume / end-session to Local Voice.
   The code now passes them; not checked live.
@@ -143,7 +147,7 @@ Done on the owner's Linux PC at `/mnt/4TB_Storage/livedesk` after comparing with
 - API keys in `config.json` are DPAPI-encrypted on Windows. An older plain-text key is encrypted on the next save.
   `chmod 0600` still does nothing on Windows.
 - The Chrome DOM bridge is created only with Pure Mouse & Keyboard **off**. Then, with the bridge on, tasks can
-  attach to any Chrome listening on `127.0.0.1:9222` and read and act in its tabs (set `LIVEDESK_CDP_PORT` or switch
+  attach to any Chrome listening on `127.0.0.1:9222` and read and act in its tabs (set `POLTERMOUSE_CDP_PORT` or switch
   the bridge off to avoid that). The bridge on port 18765 now rejects clients that send no extension Origin.
 - The click approval depends on OCR reading the label under the pointer; an unread label is not asked about.
 - Since 21 December 2026 (owner's request) click approval asks only for money and account- or device-destroying
@@ -151,7 +155,7 @@ Done on the owner's Linux PC at `/mnt/4TB_Storage/livedesk` after comparing with
   nearest OCR word only. Delete, send, format, publish and other editing clicks run without asking. Typed text asks
   only for shell-destructive commands. Replies are never spoken unless "Speak replies aloud" is turned on.
 - The Gemini subscription backend runs `gemini -y` or `agy --dangerously-skip-permissions`
-  (`livedesk/backends.py`), so the CLI's own tools are auto-approved, outside LiveDesk's mode and approvals.
+  (`poltermouse/backends.py`), so the CLI's own tools are auto-approved, outside Poltermouse's mode and approvals.
 
 ## Blockers and next action
 

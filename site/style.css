@@ -73,7 +73,7 @@ main,footer{max-width:720px}
 @media(max-width:740px){
 nav{flex-wrap:wrap;justify-content:space-between;gap:14px 0;padding:18px 0;font-size:14px}
 .feedback{order:-1}
-.brand{order:-2;width:54%}
+.brand{order:-2;width:60%;font-size:23px;white-space:nowrap}
 
 
 .hero,section{padding:40px 0}
@@ -87,7 +87,7 @@ h3,summary{font-size:19px}
 pre{padding:14px}
 code{font-size:14px}
 .actions{gap:10px}
-.feedback{width:46%;text-align:right}
+.feedback{width:40%;text-align:right}
 }
 #benchmarks{display:block}
 .stats,.timings li{display:grid;font-variant-numeric:tabular-nums}

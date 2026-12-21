@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="240" viewBox="0 0 960 240" role="img" aria-label="LiveDesk: tell your computer what to do, watch it do it">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="240" viewBox="0 0 960 240" role="img" aria-label="Poltermouse: tell your computer what to do, watch it do it">
 <defs>
 <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f1724"/><stop offset="1" stop-color="#16243a"/></linearGradient>
 <linearGradient id="mk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34d399"/><stop offset="1" stop-color="#257de0"/></linearGradient>
@@ -12,7 +12,7 @@
 <path d="M36 26 L36 88 L52 73 L63 97 L74 92 L63 68 L84 68 Z" fill="#0f1724" stroke="#0f1724" stroke-width="3" stroke-linejoin="round"/>
 <circle cx="92" cy="26" r="7" fill="#0f1724"/>
 </g>
-<text x="250" y="122" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="62" font-weight="700" fill="#ffffff">LiveDesk</text>
+<text x="250" y="122" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="62" font-weight="700" fill="#ffffff">Poltermouse</text>
 <text x="252" y="164" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="22" fill="#b9c6d8">Tell your computer what to do. Watch it do it.</text>
 <text x="252" y="196" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" fill="#7f90a8">Open-source real-time AI operator · Linux &amp; Windows · Claude · OpenAI · Gemini · DeepSeek</text>
 </svg>

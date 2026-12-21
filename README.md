@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="LiveDesk: tell your computer what to do, watch it do it" width="100%">
+<img src="docs/assets/banner.svg" alt="Poltermouse: tell your computer what to do, watch it do it" width="100%">
 
 <br><br>
 
@@ -8,14 +8,14 @@
 <img src="https://img.shields.io/badge/Linux-X11-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux">
 <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows">
 <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.12">
-<a href="https://github.com/usmansharjeel619/livedesk/stargazers"><img src="https://img.shields.io/github/stars/usmansharjeel619/livedesk?style=for-the-badge&logo=github&color=yellow" alt="GitHub stars"></a>
+<a href="https://github.com/usmansharjeel619/poltermouse/stargazers"><img src="https://img.shields.io/github/stars/usmansharjeel619/poltermouse?style=for-the-badge&logo=github&color=yellow" alt="GitHub stars"></a>
 
 <h3>
-<a href="https://usmansharjeel619.github.io/livedesk/">Website</a> ·
+<a href="https://usmansharjeel619.github.io/poltermouse/">Website</a> ·
 <a href="#-quick-start">Quick start</a> ·
 <a href="#-see-it-work">Demo</a> ·
 <a href="#-benchmarks">Benchmarks</a> ·
-<a href="#-livedesk-vs-openai-skydive">vs. Skydive</a> ·
+<a href="#-poltermouse-vs-openai-skydive">vs. Skydive</a> ·
 <a href="#-usage">Usage</a> ·
 <a href="#-architecture">Architecture</a> ·
 <a href="#-faq">FAQ</a>
@@ -25,22 +25,22 @@
 
 <br>
 
-**LiveDesk is an open-source AI operator for your desktop.** Tell it what you want, by voice or by typing, and it
+**Poltermouse is an open-source AI operator for your desktop.** Tell it what you want, by voice or by typing, and it
 does it on your real screen: it sees the display, moves the mouse, types, switches windows and draws over your apps.
 It runs on **Linux and Windows** and works with **Claude, OpenAI, Gemini and DeepSeek**, including the Claude Code
 and Codex subscriptions you already have.
 
 ```
-  ● you      "open the doc, search the latest AI news in a new tab, and write a report in the doc"
+  ● you         "open the doc, search the latest AI news in a new tab, and write a report in the doc"
   │
-  ● LiveDesk opens Google Docs, opens a new tab, searches, reads the source,
-  │          switches back and writes the report             about 1 s per step
+  ● Poltermouse opens Google Docs, opens a new tab, searches, reads the source,
+  │             switches back and writes the report          about 1 s per step
   │
-  ● done     report written in the document                  9.2 s in total
+  ● done        report written in the document               9.2 s in total
 ```
 
 <p align="center">
-  <img src="docs/assets/demo/paint-help.png" alt="LiveDesk teaching JS Paint: it circles the Rectangle tool, draws an arrow across the canvas and circles the color palette, with numbered steps" width="100%">
+  <img src="docs/assets/demo/paint-help.png" alt="Poltermouse teaching JS Paint: it circles the Rectangle tool, draws an arrow across the canvas and circles the color palette, with numbered steps" width="100%">
   <br>
   <sub><i>"I'm new to this paint app. Show me how to draw a rectangle and change the color." Answered on screen in 4.0 s.</i></sub>
 </p>
@@ -122,14 +122,14 @@ MIT licensed, self-hosted, every step logged with its timing. Read it, change it
 
 ```bash
 sudo apt install xdotool python3-venv python3-gi gir1.2-atspi-2.0
-git clone https://github.com/usmansharjeel619/livedesk.git && cd livedesk
+git clone https://github.com/usmansharjeel619/poltermouse.git && cd poltermouse
 ./run_linux.sh
 ```
 
 **Windows**
 
 ```bat
-git clone https://github.com/usmansharjeel619/livedesk.git && cd livedesk
+git clone https://github.com/usmansharjeel619/poltermouse.git && cd poltermouse
 run_windows.bat
 ```
 
@@ -147,7 +147,7 @@ Press `Ctrl+Shift+Space` and type your first request.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/speed-dark.svg">
-  <img alt="Time for LiveDesk to finish real tasks in real apps: insert-table how-to 1.4 s, fix a bullet 2.4 s, draw a house 3.5 s, rectangle how-to 4.0 s, delete-it follow-up 4.9 s, meeting note 5.0 s, calculator 6.5 s, spreadsheet with SUM 11.9 s" src="docs/assets/speed-light.svg" width="100%">
+  <img alt="Time for Poltermouse to finish real tasks in real apps: insert-table how-to 1.4 s, fix a bullet 2.4 s, draw a house 3.5 s, rectangle how-to 4.0 s, delete-it follow-up 4.9 s, meeting note 5.0 s, calculator 6.5 s, spreadsheet with SUM 11.9 s" src="docs/assets/speed-light.svg" width="100%">
 </picture>
 
 | Suite | Result |
@@ -161,9 +161,9 @@ Press `Ctrl+Shift+Space` and type your first request.
 
 Method and raw data: [performance report](docs/performance.md) and [`results/`](results).
 
-## 🆚 LiveDesk vs. OpenAI Skydive
+## 🆚 Poltermouse vs. OpenAI Skydive
 
-| | **LiveDesk** | **OpenAI Skydive** |
+| | **Poltermouse** | **OpenAI Skydive** |
 |---|:---:|:---:|
 | Open source | ✅ | ❌ |
 | Linux | ✅ | ❌ |
@@ -178,9 +178,9 @@ Method and raw data: [performance report](docs/performance.md) and [`results/`](
 | No weekly usage cap | ✅ | ❌ (5–25 h a week) |
 | Self-hosted and auditable | ✅ | ❌ |
 
-| Speed | **LiveDesk** | **OpenAI Skydive** |
+| Speed | **Poltermouse** | **OpenAI Skydive** |
 |---|---|---|
-| Time per task | **1.4–13.6 s** on real apps and the LiveDesk suites | About 2 min per OSWorld 2.1 task |
+| Time per task | **1.4–13.6 s** on real apps and the Poltermouse suites | About 2 min per OSWorld 2.1 task |
 | Screen to first action | **0.7–0.9 s** (Claude Code `sonnet`) | 17× faster than ChatGPT computer use |
 | Exact commands | **3–4 ms** | — |
 
@@ -188,7 +188,7 @@ Method and raw data: [performance report](docs/performance.md) and [`results/`](
 
 ## 🎬 See it work
 
-Real requests typed into LiveDesk's command bar, in real apps. Each screenshot is the screen right after it finished.
+Real requests typed into Poltermouse's command bar, in real apps. Each screenshot is the screen right after it finished.
 
 <table>
 <tr>
@@ -247,15 +247,15 @@ All runs, with requests, checks and screenshots: [`results/realworld-20261221.js
 
 <br>
 
-Try **next tab**, **previous tab**, **scroll down**, **scroll up a little**, **zoom in**, **reset zoom**, **page down**, or **press Ctrl+Shift+Tab** in the dock or Local Voice. LiveDesk sends those inputs directly to the foreground application. A response such as “Sent ctrl+tab” confirms input dispatch. The application decides what that shortcut does.
+Try **next tab**, **previous tab**, **scroll down**, **scroll up a little**, **zoom in**, **reset zoom**, **page down**, or **press Ctrl+Shift+Tab** in the dock or Local Voice. Poltermouse sends those inputs directly to the foreground application. A response such as “Sent ctrl+tab” confirms input dispatch. The application decides what that shortcut does.
 
-**Click Settings** can also run locally when one visible control has that exact name. With **Read visible controls first** enabled under **Preferences → Limits & Speed**, LiveDesk reads named controls through Linux AT-SPI or Windows UI Automation. For more involved tasks, the planner can receive control names, positions and states instead of an image. LiveDesk falls back to screenshots for ambiguous targets, missing controls and visual checks. To skip accessibility lookup, switch off the setting or use `--no-accessibility`.
+**Click Settings** can also run locally when one visible control has that exact name. With **Read visible controls first** enabled under **Preferences → Limits & Speed**, Poltermouse reads named controls through Linux AT-SPI or Windows UI Automation. For more involved tasks, the planner can receive control names, positions and states instead of an image. Poltermouse falls back to screenshots for ambiguous targets, missing controls and visual checks. To skip accessibility lookup, switch off the setting or use `--no-accessibility`.
 
-On X11 displays without SHAPE 1.1, LiveDesk disables the full-screen overlay so pointer input can reach the target application.
+On X11 displays without SHAPE 1.1, Poltermouse disables the full-screen overlay so pointer input can reach the target application.
 
 Pure Mouse & Keyboard is on by default. Accessibility is read-only. Input still goes through the normal mouse, keyboard, approval and stop controls. The Chrome DOM bridge and macro replay require Full mode.
 
-Local Voice prepares commands while you speak. It waits for the end of the utterance before acting. It tries CUDA when a cached Whisper model and a working NVIDIA runtime are available, then falls back to CPU. Set `LIVEDESK_WHISPER_DEVICE=cpu` to force CPU transcription. GPT-Live audio continues to use its own turn detection and model.
+Local Voice prepares commands while you speak. It waits for the end of the utterance before acting. It tries CUDA when a cached Whisper model and a working NVIDIA runtime are available, then falls back to CPU. Set `POLTERMOUSE_WHISPER_DEVICE=cpu` to force CPU transcription. GPT-Live audio continues to use its own turn detection and model.
 
 </details>
 
@@ -265,8 +265,8 @@ Local Voice prepares commands while you speak. It waits for the end of the utter
 <br>
 
 ```bash
-python -m livedesk.agent --provider openai_api "Open calculator and compute 482 * 19 + 137"
-python -m livedesk.agent --provider claude_code --model haiku "Describe what is on screen"
+python -m poltermouse.agent --provider openai_api "Open calculator and compute 482 * 19 + 137"
+python -m poltermouse.agent --provider claude_code --model haiku "Describe what is on screen"
 ```
 
 </details>
@@ -285,7 +285,7 @@ The bridge and macro replay work in **Full mode** only. Pure Mouse & Keyboard mo
 3. Click **Load unpacked** and select this repository's `chrome_extension/` folder (you can also copy its exact path from **Preferences → Limits & Speed**).
 4. Optional: enable **Allow access to file URLs** on the extension card if you test local HTML files.
 
-LiveDesk listens strictly on `127.0.0.1:18765` (rejecting non-extension origins with HTTP 403) and also supports Chrome launched with a local `--remote-debugging-port=9222` fallback.
+Poltermouse listens strictly on `127.0.0.1:18765` (rejecting non-extension origins with HTTP 403) and also supports Chrome launched with a local `--remote-debugging-port=9222` fallback.
 
 </details>
 
@@ -331,19 +331,19 @@ The activity panel shows task tokens. Hover over a step to see cached input. Dur
 
 | File | Role |
 |---|---|
-| `livedesk/skydive.py` | Task engine: model routing, batched tool calls, settling, verification and steering |
-| `livedesk/voice.py`, `livedesk/local_voice.py`, `livedesk/audio.py` | GPT-Live WebRTC session, $0-API local Whisper voice session, mic picker and speaker I/O, barge-in, session log |
-| `livedesk/screen.py` | XShm capture, change detection, masking of animated regions, crops |
-| `livedesk/executor.py`, `livedesk/desktop.py` | X11 input, window management, clipboard, safety kill switch |
-| `livedesk/platform_win.py` | Windows capture, input and window backend |
-| `livedesk/backends.py` | Claude Code, Codex, Gemini CLI, Gemini API and DeepSeek adapters |
-| `livedesk/grounding.py`, `livedesk/a11y.py` | Warm in-process `libtesseract.so.5`, lazy ONNX `RapidOCR`, OpenCV checkbox/icon grounder, active-window AT-SPI2 helper |
-| `livedesk/dom_bridge.py`, `chrome_extension/` | Loopback Chrome DOM Bridge (MV3 extension + local CDP fallback) for ~3 ms zero-image browser actions |
-| `livedesk/macros.py` | Safe deterministic local macro replay cache (`~/.livedesk/macros.json`, 0 tokens on repeat) |
-| `livedesk/overlay.py`, `livedesk/cursor_art.py`, `livedesk/live_orb.py` | Overlay process, AI cursor, Live orb |
-| `livedesk/app.py`, `livedesk/themes.py` | Ambient floating Skydive dock, HUD toast, tray, global hotkeys, Preferences sheet |
+| `poltermouse/skydive.py` | Task engine: model routing, batched tool calls, settling, verification and steering |
+| `poltermouse/voice.py`, `poltermouse/local_voice.py`, `poltermouse/audio.py` | GPT-Live WebRTC session, $0-API local Whisper voice session, mic picker and speaker I/O, barge-in, session log |
+| `poltermouse/screen.py` | XShm capture, change detection, masking of animated regions, crops |
+| `poltermouse/executor.py`, `poltermouse/desktop.py` | X11 input, window management, clipboard, safety kill switch |
+| `poltermouse/platform_win.py` | Windows capture, input and window backend |
+| `poltermouse/backends.py` | Claude Code, Codex, Gemini CLI, Gemini API and DeepSeek adapters |
+| `poltermouse/grounding.py`, `poltermouse/a11y.py` | Warm in-process `libtesseract.so.5`, lazy ONNX `RapidOCR`, OpenCV checkbox/icon grounder, active-window AT-SPI2 helper |
+| `poltermouse/dom_bridge.py`, `chrome_extension/` | Loopback Chrome DOM Bridge (MV3 extension + local CDP fallback) for ~3 ms zero-image browser actions |
+| `poltermouse/macros.py` | Safe deterministic local macro replay cache (`~/.poltermouse/macros.json`, 0 tokens on repeat) |
+| `poltermouse/overlay.py`, `poltermouse/cursor_art.py`, `poltermouse/live_orb.py` | Overlay process, AI cursor, Live orb |
+| `poltermouse/app.py`, `poltermouse/themes.py` | Ambient floating Skydive dock, HUD toast, tray, global hotkeys, Preferences sheet |
 
-Diagnostics in `~/.livedesk/live.log` include connection timing, transcript lengths, tool names, reported usage and step latency. Older log files may contain verbatim transcripts or action arguments.
+Diagnostics in `~/.poltermouse/live.log` include connection timing, transcript lengths, tool names, reported usage and step latency. Older log files may contain verbatim transcripts or action arguments.
 
 <details>
 <summary><b>All features</b></summary>
@@ -365,7 +365,7 @@ Diagnostics in `~/.livedesk/live.log` include connection timing, transcript leng
 | **Ambient Skydive UI** | No chatbot window. Launches as a sleek always-on-top floating command capsule (640×60 px) with an ephemeral status/result chip, top-center animated Live orb, visible Quit (`×` / `Ctrl+Q`) and tuck (`−`) controls, global hotkeys (`Ctrl+Shift+Space`, `Alt+Shift+L`), system tray, and on-demand Preferences sheet. |
 | **Native text & icon grounding** | Warm in-process `libtesseract.so.5` + lazy ONNX `RapidOCR` fallback + OpenCV checkbox/input/icon refinement (`click_text`, `fill_text`, `find_icon`) and semantic action memory in history (`click(x,y ["Overdue"])`). |
 | **Chrome DOM Bridge** | Optional MV3 Chrome extension (`chrome_extension/`) + automatic local CDP fallback for ~3 ms zero-image semantic browser control (`dom_click`, `dom_fill`, `dom_select`, `dom_read`) across buttons, selects, radios, and forms. |
-| **Local macro replay cache** | Automatically caches safe, coordinate-free verified workflows in `~/.livedesk/macros.json` and replays repeats locally in milliseconds at **0 model tokens**. |
+| **Local macro replay cache** | Automatically caches safe, coordinate-free verified workflows in `~/.poltermouse/macros.json` and replays repeats locally in milliseconds at **0 model tokens**. |
 | **Audio & multi-monitor polish** | Microphone input picker with automatic low-gain warning, `↑`/`↓` dock command history, auto-tuck dock during Live voice, and multi-monitor display selection. |
 
 </details>
@@ -377,7 +377,7 @@ Diagnostics in `~/.livedesk/live.log` include connection timing, transcript leng
 
 <br>
 
-#### Complex real-desktop suite: `python -m livedesk.complex_tests`
+#### Complex real-desktop suite: `python -m poltermouse.complex_tests`
 
 | # | Task | Result | Time | Steps |
 |---|---|---|---:|---:|
@@ -406,8 +406,8 @@ Subscription backends were also checked on the same suite. Claude Code (`haiku`)
 Reproduce:
 
 ```bash
-python -m livedesk.complex_tests --provider openai_api
-python -m livedesk.real_tests
+python -m poltermouse.complex_tests --provider openai_api
+python -m poltermouse.real_tests
 python -m tests.research_bench --isolated-display --provider claude_code --model sonnet --runs 3
 ```
 
@@ -420,7 +420,7 @@ python -m tests.research_bench --isolated-display --provider claude_code --model
 
 <br>
 
-LiveDesk is free. With a Claude Code, Codex or Gemini CLI subscription it uses your existing plan and no API key.
+Poltermouse is free. With a Claude Code, Codex or Gemini CLI subscription it uses your existing plan and no API key.
 With an API key you pay your provider per use.
 
 </details>
@@ -451,7 +451,7 @@ or running destructive shell commands. Passwords, 2FA codes, payment details and
 
 <br>
 
-Screenshots go only to the model provider you choose. Keys stay in `~/.livedesk/config.json` (file mode `0600` on
+Screenshots go only to the model provider you choose. Keys stay in `~/.poltermouse/config.json` (file mode `0600` on
 Linux, DPAPI-encrypted on Windows) and are redacted from logs and the screen.
 
 </details>
@@ -478,13 +478,13 @@ QT_QPA_PLATFORM=offscreen python -m unittest discover -s tests
 
 ## ⭐ Star history
 
-<a href="https://star-history.com/#usmansharjeel619/livedesk&Date">
+<a href="https://star-history.com/#usmansharjeel619/poltermouse&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=usmansharjeel619/livedesk&type=Date&theme=dark">
-    <img alt="Star history chart" src="https://api.star-history.com/svg?repos=usmansharjeel619/livedesk&type=Date" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=usmansharjeel619/poltermouse&type=Date&theme=dark">
+    <img alt="Star history chart" src="https://api.star-history.com/svg?repos=usmansharjeel619/poltermouse&type=Date" width="100%">
   </picture>
 </a>
 
 ## 📄 License
 
-[MIT](LICENSE). LiveDesk is an independent project, not affiliated with or endorsed by OpenAI.
+[MIT](LICENSE). Poltermouse is an independent project, not affiliated with or endorsed by OpenAI.

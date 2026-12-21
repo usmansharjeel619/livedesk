@@ -11,10 +11,10 @@ OpenAI published reference numbers (from meet-skydive):
   - Skydive (Fastest):          326   clicks/min  |    173 ms avg reaction
 
 Usage:
-  .venv/bin/python -m livedesk.grid_bench --provider suite --seconds 20
-  .venv/bin/python -m livedesk.grid_bench --provider luna --seconds 20
-  .venv/bin/python -m livedesk.grid_bench --provider terra --seconds 20
-  .venv/bin/python -m livedesk.grid_bench --provider oracle --seconds 10
+  .venv/bin/python -m poltermouse.grid_bench --provider suite --seconds 20
+  .venv/bin/python -m poltermouse.grid_bench --provider luna --seconds 20
+  .venv/bin/python -m poltermouse.grid_bench --provider terra --seconds 20
+  .venv/bin/python -m poltermouse.grid_bench --provider oracle --seconds 10
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ import threading
 import time
 from pathlib import Path
 
-from .config import LiveDeskConfig
+from .config import PoltermouseConfig, migrate_user_data
 from .platform import create_executor
 from .screen import ScreenFeed, data_url, draw_click_marker, encode_jpeg
 
@@ -193,7 +193,7 @@ def _run_grid_window(seconds: int, seed: int, title: str) -> None:
 class GridWindow:
     def __init__(self, seconds: int, seed: int, title: str):
         self.proc = subprocess.Popen(
-            [sys.executable, "-m", "livedesk.grid_bench", "--window-only",
+            [sys.executable, "-m", "poltermouse.grid_bench", "--window-only",
              "--seconds", str(seconds), "--seed", str(seed), "--title", title],
             cwd=ROOT, stdout=subprocess.PIPE, text=True,
         )
@@ -277,7 +277,7 @@ def run_grid_test(
     on_progress=None,
 ) -> dict:
     """Run OpenAI's 16x16 Blue-Square Grid Test for `seconds` and return real metrics."""
-    label = f"LiveDesk ({model})" if provider != "oracle" else "LiveDesk Local Floor (XShm+XTest)"
+    label = f"Poltermouse ({model})" if provider != "oracle" else "Poltermouse Local Floor (XShm+XTest)"
     feed = ScreenFeed(model_width=1024, fps=40.0).start()
     gw = GridWindow(seconds=seconds, seed=seed, title=label)
     ex = None
@@ -429,9 +429,10 @@ def run_grid_test(
 
 
 def main() -> None:
+    migrate_user_data()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--window-only", action="store_true", help=argparse.SUPPRESS)
-    ap.add_argument("--title", default="LiveDesk Skydive Grid")
+    ap.add_argument("--title", default="Poltermouse Skydive Grid")
     ap.add_argument("--provider", default="luna", choices=["oracle", "luna", "terra", "suite"])
     ap.add_argument("--model", help="Override model ID (e.g. gpt-6-luna, gpt-6.1-terra)")
     ap.add_argument("--seconds", type=int, default=20)
@@ -445,7 +446,7 @@ def main() -> None:
         _run_grid_window(args.seconds, args.seed, args.title)
         return
 
-    cfg = LiveDeskConfig.load()
+    cfg = PoltermouseConfig.load()
     key = cfg.resolve_api_key(args.openai_key_file)
 
     runs = (

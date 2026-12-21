@@ -129,7 +129,7 @@ SKYDIVE_TOOLS = tools.select_skydive_tools(
 LAUNCH_TOOLS = [tool for tool in SKYDIVE_TOOLS if tool["name"] in ("open_url", "open_app", "focus_window")]
 
 
-_log = logging.getLogger("livedesk.live")
+_log = logging.getLogger("poltermouse.live")
 
 
 class _ApprovalDeclined(ActionRejected):
@@ -476,7 +476,7 @@ class SkydiveEngine:
             )
         self._emit_activity("paused", "Paused")
         if self.overlay:
-            self.overlay.status(f"LiveDesk · {safe_reason}", "#f59e0b")
+            self.overlay.status(f"Poltermouse · {safe_reason}", "#f59e0b")
             self.overlay.cursor_active(False)
 
     def clear_checkpoint(self) -> None:
@@ -492,7 +492,7 @@ class SkydiveEngine:
         if self._running:
             self._emit_activity("thinking", "Resuming")
             if self.overlay:
-                self.overlay.status("LiveDesk · Resumed", "#34d399")
+                self.overlay.status("Poltermouse · Resumed", "#34d399")
                 self.overlay.cursor_active(True, badge="Resuming", thinking=True)
 
     def pause_for_speech(self, reason: str = "Listening...", max_pause_s: float = 3.2) -> None:
@@ -503,7 +503,7 @@ class SkydiveEngine:
         self._pause_event.clear()
         self._emit_activity("paused", "Listening")
         if self.overlay:
-            self.overlay.status(f"LiveDesk · {reason}", "#f59e0b")
+            self.overlay.status(f"Poltermouse · {reason}", "#f59e0b")
             self.overlay.cursor_active(True, badge="Listening", thinking=True)
 
     def resume_after_speech(self) -> None:
@@ -515,7 +515,7 @@ class SkydiveEngine:
         if self._running:
             self._emit_activity("thinking", "Resuming")
             if self.overlay:
-                self.overlay.status("LiveDesk · Resumed", "#34d399")
+                self.overlay.status("Poltermouse · Resumed", "#34d399")
 
     def steer(self, instruction: str) -> None:
         """Inject a live mid-task correction/re-plan without restarting the task."""
@@ -528,7 +528,7 @@ class SkydiveEngine:
             self._pause_event.set()
             self._emit_activity("acting", "Steering")
             if self.overlay:
-                self.overlay.status(f"LiveDesk · Steering: {self._redact(txt)[:32]}", "#f59e0b")
+                self.overlay.status(f"Poltermouse · Steering: {self._redact(txt)[:32]}", "#f59e0b")
 
     def _drain_steers(self) -> list[str]:
         out: list[str] = []
@@ -824,7 +824,7 @@ class SkydiveEngine:
         vf, wins, active = self._capture_view(hi_res=True)
         draw_tools = list(tools.OVERLAY_TOOLS)
         prompt_instr = (
-            f"You are LiveDesk's Skydive on-screen drawing engine. View: {vf.view_desc} ({vf.img_w}x{vf.img_h} px).\n"
+            f"You are Poltermouse's Skydive on-screen drawing engine. View: {vf.view_desc} ({vf.img_w}x{vf.img_h} px).\n"
             "Call one or more draw_screen(...) calls to write text or draw circles, boxes, arrows, underlines, pen, marker, or background "
             "directly on top of the screen so the user sees it immediately.\n"
             "- To write text directly on screen: draw_screen(kind='text', x=..., y=..., x2=0, y2=0, w=0, h=0, text='...', color='amber'|'emerald'|'sky'|'coral'|'white', size=20, duration_s=20, id='', points='', opacity=0)\n"
@@ -971,7 +971,7 @@ class SkydiveEngine:
                     "tool_choice": "required",
                     "parallel_tool_calls": True,
                     "reasoning": {"effort": self.reasoning_effort},
-                    "prompt_cache_key": f"livedesk-v7-{self.luna_model}-{mode_tag}-desktop",
+                    "prompt_cache_key": f"poltermouse-v7-{self.luna_model}-{mode_tag}-desktop",
                     "generate": False,
                     "store": False,
                     "input": [{"role": "user", "content": [{"type": "input_text", "text": "ready"}]}],
@@ -1426,7 +1426,7 @@ class SkydiveEngine:
             return
         safe_reason = self._redact(reason)
         if self.overlay:
-            self.overlay.status(f"LiveDesk · Confirm: {safe_reason}", "#f59e0b")
+            self.overlay.status(f"Poltermouse · Confirm: {safe_reason}", "#f59e0b")
         if self.confirm_cb is not None:
             approved = bool(self.confirm_cb(safe_reason))
         else:
@@ -2220,10 +2220,10 @@ class SkydiveEngine:
 
     @staticmethod
     def _own_window(window: WindowInfo) -> bool:
-        return window.title == "LiveDesk" or "livedesk" in str(window.wm_class).casefold()
+        return window.title == "Poltermouse" or "poltermouse" in str(window.wm_class).casefold()
 
     def _focus_application(self) -> None:
-        """A typed request leaves LiveDesk's own bar focused. The request is about the application behind it."""
+        """A typed request leaves Poltermouse's own bar focused. The request is about the application behind it."""
         active = self.wm.active_window()
         if active is None or not self._own_window(active):
             return
@@ -2494,7 +2494,7 @@ class SkydiveEngine:
                 hybrid_launch = not self.pure_mouse_keyboard and task.strip().casefold().startswith("open ")
                 if plan and not hybrid_launch and self._steer_queue.empty():
                     window = self.wm.active_window()
-                    if not window or window.title == "LiveDesk":
+                    if not window or window.title == "Poltermouse":
                         return TaskReport(task, False, False, "No foreground application for this command.",
                                           time.perf_counter() - t_task)
                     if plan.label:
@@ -2511,7 +2511,7 @@ class SkydiveEngine:
             self.feed.grab_now()
             self._emit_activity("thinking", "Thinking")
             if self.overlay:
-                self.overlay.status("LiveDesk · Running", "#34d399")
+                self.overlay.status("Poltermouse · Running", "#34d399")
                 self.overlay.cursor_active(True, badge="Thinking", thinking=True)
 
             mon_x, mon_y, _, _ = self.monitor_rect()
@@ -2565,7 +2565,7 @@ class SkydiveEngine:
                         total_s = time.perf_counter() - t_task
                         summary = self._redact(m_clip) if m_clip else f"Replayed verified workflow ({len(m_acts)} steps)."
                         if self.overlay:
-                            self.overlay.status(f"LiveDesk · Macro {total_s:.2f}s", "#34d399")
+                            self.overlay.status(f"Poltermouse · Macro {total_s:.2f}s", "#34d399")
                         return TaskReport(task, True, False, summary, round(total_s, 2), steps, 0, 0, 0)
 
             for step in range(max_steps):
@@ -2866,7 +2866,7 @@ class SkydiveEngine:
                         "reasoning": {"effort": step_effort},
                         "store": False,
                         "max_output_tokens": 320,
-                        "prompt_cache_key": f"livedesk-v7-{model}-{mode_tag}-{'launch' if text_only_step0 else 'desktop'}",
+                        "prompt_cache_key": f"poltermouse-v7-{model}-{mode_tag}-{'launch' if text_only_step0 else 'desktop'}",
                     }
                     if self.service_tier and self.service_tier != "default":
                         req["service_tier"] = self.service_tier
@@ -3074,7 +3074,7 @@ class SkydiveEngine:
                 if self.overlay:
                     short_m = model.split("/")[-1][:14]
                     self.overlay.status(
-                        f"LiveDesk · {total_ms:.0f} ms · {short_m}",
+                        f"Poltermouse · {total_ms:.0f} ms · {short_m}",
                         "#34d399" if total_ms < 1000 else "#f59e0b",
                     )
 
@@ -3090,7 +3090,7 @@ class SkydiveEngine:
                         self.macros.record(task, recorded_calls)
                     total_s = time.perf_counter() - t_task
                     if self.overlay:
-                        self.overlay.status(f"LiveDesk · Done in {total_s:.2f}s", "#34d399")
+                        self.overlay.status(f"Poltermouse · Done in {total_s:.2f}s", "#34d399")
                     return TaskReport(
                         task=task, completed=True, aborted=False,
                         summary=self._redact(done_summary), total_s=round(total_s, 2),
@@ -3112,7 +3112,7 @@ class SkydiveEngine:
             safe_e = self._redact(str(e))
             self._save_checkpoint(task, cur_step, max_steps, last_step_actions, f"Stopped by user: {safe_e}", history)
             if self.overlay:
-                self.overlay.status(f"LiveDesk · Stopped: {safe_e}", "#ef4444")
+                self.overlay.status(f"Poltermouse · Stopped: {safe_e}", "#ef4444")
             return TaskReport(
                 task=task, completed=False, aborted=True,
                 summary=f"Stopped by user: {safe_e}", total_s=round(total_s, 2),

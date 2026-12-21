@@ -114,7 +114,7 @@ def main():
     if args.display == os.environ.get("DISPLAY") or not chrome or not shutil.which(args.xvfb):
         raise SystemExit("Needs google-chrome, Xvfb and a display number that is not in use.")
 
-    work = Path(tempfile.mkdtemp(prefix="livedesk-research-"))
+    work = Path(tempfile.mkdtemp(prefix="poltermouse-research-"))
     profile = work / "profile"
     (work / "bin").mkdir()
     # The engine starts "google-chrome <url>". This wrapper keeps every launch in the throwaway profile.
@@ -147,8 +147,8 @@ def main():
             start(["xfwm4", "--compositor=off"])
             time.sleep(0.8)
 
-        import livedesk.skydive as sky
-        from livedesk.commands import DocumentSearch
+        import poltermouse.skydive as sky
+        from poltermouse.commands import DocumentSearch
         plan_real = sky.document_search
 
         def plan_local(text):

@@ -7,13 +7,13 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from livedesk.backends import TurnResult
-from livedesk.desktop import WindowInfo
-from livedesk.executor import ActionRejected
-from livedesk.regions import Region, capture_region, watch_region
-from livedesk.screen import ScreenFeed
-from livedesk.skydive import SkydiveEngine, ViewFrame
-from livedesk.voice import GPTLiveSession, _LiveBatch
+from poltermouse.backends import TurnResult
+from poltermouse.desktop import WindowInfo
+from poltermouse.executor import ActionRejected
+from poltermouse.regions import Region, capture_region, watch_region
+from poltermouse.screen import ScreenFeed
+from poltermouse.skydive import SkydiveEngine, ViewFrame
+from poltermouse.voice import GPTLiveSession, _LiveBatch
 
 
 class FakeGrabber:
@@ -101,7 +101,7 @@ class EngineTests(unittest.TestCase):
         self.wm.list_windows.return_value = [self.window]
         self.wm.focus_window.return_value = self.window
         self.wm.active_window.return_value = self.window
-        with patch.multiple("livedesk.skydive", ScreenFeed=Mock(return_value=self.feed),
+        with patch.multiple("poltermouse.skydive", ScreenFeed=Mock(return_value=self.feed),
                             create_desktop_wm=Mock(return_value=self.wm), create_executor=Mock(),
                             create_clipboard=Mock(), create_backend=Mock()):
             self.engine = SkydiveEngine(provider="codex_sub", use_overlay=False, use_safety=False,
@@ -270,7 +270,7 @@ class DomBridgeMacroAndIconTests(unittest.TestCase):
     def test_macro_cache_safety_and_replay(self):
         from tempfile import TemporaryDirectory
         from pathlib import Path
-        from livedesk.macros import MacroCache, is_safe_macro_plan
+        from poltermouse.macros import MacroCache, is_safe_macro_plan
 
         self.assertFalse(is_safe_macro_plan([("click", {"x": 100, "y": 200})]))
         self.assertFalse(is_safe_macro_plan([("open_app", {"app": "calc"}), ("key", {"keys": "alt+f4"})]))
@@ -288,7 +288,7 @@ class DomBridgeMacroAndIconTests(unittest.TestCase):
     def test_engine_macro_replay_zero_tokens(self):
         from tempfile import TemporaryDirectory
         from pathlib import Path
-        from livedesk.macros import MacroCache
+        from poltermouse.macros import MacroCache
 
         win = WindowInfo(8, "Calculator", "gnome-calculator", 0, 0, 600, 500, True)
         feed = Mock(screen_w=1600, screen_h=900, scale=2, model_h=450)
@@ -301,7 +301,7 @@ class DomBridgeMacroAndIconTests(unittest.TestCase):
         with TemporaryDirectory() as d:
             mc = MacroCache(Path(d) / "macros.json")
             mc.record("Arrange workspace", [("open_app", {"app": "calculator", "tile": "left"})])
-            with patch.multiple("livedesk.skydive", ScreenFeed=Mock(return_value=feed),
+            with patch.multiple("poltermouse.skydive", ScreenFeed=Mock(return_value=feed),
                                 create_desktop_wm=Mock(return_value=wm), create_executor=Mock(),
                                 create_clipboard=Mock(), create_backend=Mock()):
                 eng = SkydiveEngine(provider="codex_sub", use_overlay=False, use_safety=False,
@@ -319,7 +319,7 @@ class DomBridgeMacroAndIconTests(unittest.TestCase):
         import socket
         import threading
         import websockets
-        from livedesk.dom_bridge import ChromeDOMBridge, format_dom_block
+        from poltermouse.dom_bridge import ChromeDOMBridge, format_dom_block
 
         # Find an unused ephemeral local port
         with socket.socket() as s:
@@ -390,7 +390,7 @@ class DomBridgeMacroAndIconTests(unittest.TestCase):
 
     def test_grounder_icon_detector_and_semantic_point(self):
         import cv2
-        from livedesk.grounding import LocalGrounder
+        from poltermouse.grounding import LocalGrounder
 
         g = LocalGrounder()
         self.addCleanup(g.close)
@@ -413,7 +413,7 @@ class DomBridgeMacroAndIconTests(unittest.TestCase):
 class GroundingAndFastPathTests(unittest.TestCase):
     def test_grounder_checkbox_dark_cta_cart_input_and_noise(self):
         import cv2
-        from livedesk.grounding import LocalGrounder
+        from poltermouse.grounding import LocalGrounder
 
         g = LocalGrounder()
         self.addCleanup(g.close)
@@ -488,7 +488,7 @@ class GroundingAndFastPathTests(unittest.TestCase):
         wm.list_windows.return_value = [win]
         wm.active_window.return_value = win
         wm.open_url.return_value = (True, "opened", win)
-        with patch.multiple("livedesk.skydive", ScreenFeed=Mock(return_value=feed),
+        with patch.multiple("poltermouse.skydive", ScreenFeed=Mock(return_value=feed),
                             create_desktop_wm=Mock(return_value=wm), create_executor=Mock(),
                             create_clipboard=Mock(), create_backend=Mock()):
             eng = SkydiveEngine(provider="codex_sub", use_overlay=False, use_safety=False,
@@ -517,12 +517,12 @@ class GroundingAndFastPathTests(unittest.TestCase):
         self.assertEqual((fn_cls1, args_cls1, st_cls1), ("close_window", {"title": "calculator", "all_matching": False}, True))
 
     def test_parse_action_json_strips_tool_namespace(self):
-        from livedesk.backends import parse_action_json
+        from poltermouse.backends import parse_action_json
         calls = parse_action_json('{"actions":[{"tool":"computer.click","args_json":"{\\"x\\":130,\\"y\\":65}"}]}')
         self.assertEqual(calls, [("click", {"x": 130, "y": 65})])
 
     def test_dom_bridge_cdp_probe_caches_miss_without_stalling(self):
-        from livedesk.dom_bridge import ChromeDOMBridge
+        from poltermouse.dom_bridge import ChromeDOMBridge
         b = ChromeDOMBridge(port=18899, cdp_port=18999)
         self.assertEqual(b.transport, "none")
         t0 = time.perf_counter()
@@ -531,20 +531,20 @@ class GroundingAndFastPathTests(unittest.TestCase):
         self.assertLess((time.perf_counter() - t0) * 1000.0, 20.0)
 
     def test_subscription_blocks_openai_api_and_selects_local_free_voice(self):
-        from livedesk.config import LiveDeskConfig
-        from livedesk.local_voice import LocalVoiceSession
+        from poltermouse.config import PoltermouseConfig
+        from poltermouse.local_voice import LocalVoiceSession
 
-        c_sub = LiveDeskConfig(provider="codex_sub", voice_mode="auto")
+        c_sub = PoltermouseConfig(provider="codex_sub", voice_mode="auto")
         self.assertEqual(c_sub.effective_voice_mode(), "local_free")
-        c_api = LiveDeskConfig(provider="openai_api", voice_mode="auto")
+        c_api = PoltermouseConfig(provider="openai_api", voice_mode="auto")
         self.assertEqual(c_api.effective_voice_mode(), "openai_live")
-        c_force = LiveDeskConfig(provider="openai_api", voice_mode="local_free")
+        c_force = PoltermouseConfig(provider="openai_api", voice_mode="local_free")
         self.assertEqual(c_force.effective_voice_mode(), "local_free")
 
         # SkydiveEngine on codex_sub must NEVER open an OpenAI API WebSocket
         feed = Mock(screen_w=1600, screen_h=900, scale=2, model_h=450)
         feed.start.return_value = feed
-        with patch.multiple("livedesk.skydive", ScreenFeed=Mock(return_value=feed),
+        with patch.multiple("poltermouse.skydive", ScreenFeed=Mock(return_value=feed),
                             create_desktop_wm=Mock(), create_executor=Mock(),
                             create_clipboard=Mock(), create_backend=Mock()):
             eng = SkydiveEngine(provider="codex_sub", key="", use_overlay=False,

@@ -1,4 +1,4 @@
-"""Native Windows (Win32) desktop backend for LiveDesk — zero third-party C deps.
+"""Native Windows (Win32) desktop backend for Poltermouse — zero third-party C deps.
 
 Uses native Win32 APIs via `ctypes` (`user32.dll`, `kernel32.dll`, `dwmapi.dll`):
   - Per-Monitor V2 DPI awareness so click coordinates stay exact on 125%/150%/200% displays
@@ -32,7 +32,7 @@ from typing import Callable
 from .desktop import WindowInfo
 from .executor import ActionRejected, UserAbort
 
-# Tag embedded in dwExtraInfo on every synthetic SendInput event emitted by LiveDesk.
+# Tag embedded in dwExtraInfo on every synthetic SendInput event emitted by Poltermouse.
 # ASCII "LDSK" -> 0x4C44534B.
 AGENT_INPUT_SIGNATURE = 0x4C44534B
 
@@ -453,7 +453,7 @@ def _split_key_combo(keys: str | list[str] | tuple[str, ...]) -> list[str]:
 # Native Win32 Safety Monitor (low-level hooks + polling fallback)
 # --------------------------------------------------------------------------
 class WinSafetyMonitor:
-    """Watches physical Windows mouse & keyboard input; ignores LiveDesk's tagged SendInput events."""
+    """Watches physical Windows mouse & keyboard input; ignores Poltermouse's tagged SendInput events."""
 
     def __init__(
         self,
@@ -1334,12 +1334,12 @@ class WinDesktopWM:
 
     def close_windows_by_query(self, title: str = "", all_matching: bool = False) -> tuple[bool, str]:
         q = (title or "").strip().lower()
-        wins = [w for w in self.list_windows() if "livedesk" not in w.title.lower() and "livedesk" not in w.wm_class.lower()]
+        wins = [w for w in self.list_windows() if "poltermouse" not in w.title.lower() and "poltermouse" not in w.wm_class.lower()]
         if not wins:
             return False, "No open windows to close"
         if not q or q in ("active", "current", "this", "window", "this window"):
             aw = self.active_window()
-            targets = [aw] if (aw and "livedesk" not in aw.title.lower()) else [wins[0]]
+            targets = [aw] if (aw and "poltermouse" not in aw.title.lower()) else [wins[0]]
         else:
             terms = ("chrome", "google chrome") if q in ("chrome", "google chrome") else (q,)
             matched = [w for w in wins if any(t in w.title.lower() or t in w.wm_class.lower() for t in terms)]
@@ -1391,7 +1391,7 @@ class WinDesktopWM:
         for w in self.list_windows():
             tl = w.title.lower()
             cl = w.wm_class.lower()
-            if "livedesk" in tl or "livedesk" in cl:
+            if "poltermouse" in tl or "poltermouse" in cl:
                 continue
             if any(tk in tl for tk in title_keys):
                 out.append(w)

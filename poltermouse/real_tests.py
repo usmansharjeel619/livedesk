@@ -26,7 +26,7 @@ INVOICE_HTML = """<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
-<title>LiveDesk Invoice Portal</title>
+<title>Poltermouse Invoice Portal</title>
 <style>
   body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc;
          display: flex; justify-content: center; padding: 40px; }
@@ -119,13 +119,15 @@ def main() -> None:
     ap.add_argument("--no-overlay", action="store_true")
     args = ap.parse_args()
 
-    from .config import LiveDeskConfig
-    key = Path(args.openai_key_file).read_text().strip() if args.openai_key_file else LiveDeskConfig.load().resolve_api_key()
+    from .config import PoltermouseConfig, migrate_user_data
+
+    migrate_user_data()
+    key = Path(args.openai_key_file).read_text().strip() if args.openai_key_file else PoltermouseConfig.load().resolve_api_key()
 
     # Prepare clean scratch files
-    budget_file = Path("/tmp/livedesk_budget.txt")
+    budget_file = Path("/tmp/poltermouse_budget.txt")
     budget_file.write_text("")
-    invoice_file = Path("/tmp/livedesk_invoice.html")
+    invoice_file = Path("/tmp/poltermouse_invoice.html")
     invoice_file.write_text(INVOICE_HTML)
 
     tests = [
@@ -134,7 +136,7 @@ def main() -> None:
             "name": "Multi-app calc + save file",
             "task": (
                 "Open gnome-calculator, compute 482 * 19 + 137, copy the exact result, "
-                "then open gnome-text-editor with '/tmp/livedesk_budget.txt', write "
+                "then open gnome-text-editor with '/tmp/poltermouse_budget.txt', write "
                 "'Total budget: $<result>' (replacing <result> with the exact number), "
                 "and save the file using Ctrl+S. Then call done."
             ),
@@ -176,7 +178,7 @@ def main() -> None:
             "id": "4",
             "name": "Interactive Chrome invoice form",
             "task": (
-                "Open file:///tmp/livedesk_invoice.html in a new browser window. "
+                "Open file:///tmp/poltermouse_invoice.html in a new browser window. "
                 "Fill in Client Name as 'Acme Labs', change Priority to 'Urgent', "
                 "set Quantity to '4', set Unit Price to '250', check 'Include Express Shipping', "
                 "and click 'Calculate & Submit Invoice'. Read the submitted Invoice ID and Total "

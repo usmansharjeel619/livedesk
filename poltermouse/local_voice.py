@@ -32,7 +32,7 @@ DECODE_AFTER_MS = 160
 SHORT_PAUSE_MS = 380
 FINAL_PAUSE_MS = 620
 
-_log = logging.getLogger("livedesk.live")
+_log = logging.getLogger("poltermouse.live")
 
 _STOP_RE = re.compile(r"^\s*(?:stop|cancel|abort|halt|never\s*mind|stop\s+it|stop\s+now)\s*[.!?]*\s*$", re.I)
 _PAUSE_RE = re.compile(
@@ -45,7 +45,7 @@ _RESUME_RE = re.compile(
 )
 _END_SESSION_RE = re.compile(
     r"^\s*(?:end\s+(?:the\s+)?session|disconnect(?:\s+voice)?|stop\s+listening|"
-    r"goodbye\s+livedesk|bye\s+livedesk|close\s+voice|turn\s+off\s+voice)\s*[.!?]*\s*$",
+    r"goodbye\s+polter\s*mouse|bye\s+polter\s*mouse|close\s+voice|turn\s+off\s+voice)\s*[.!?]*\s*$",
     re.I,
 )
 _CLEAR_RE = re.compile(r"^\s*clear\s+(?:all\s+)?(?:screen\s+)?(?:drawings?|annotations?|marks?)\s*[.!?]*\s*$", re.I)
@@ -181,7 +181,7 @@ class LocalVoiceSession:
                 return
             self._dispatch_thread = threading.Thread(
                 target=self._dispatch_worker,
-                name="livedesk-local-dispatch",
+                name="poltermouse-local-dispatch",
                 daemon=True,
             )
             self._dispatch_thread.start()
@@ -210,7 +210,7 @@ class LocalVoiceSession:
     def _speak_async(self, text: str) -> None:
         if not self.speak_replies or self._stop_evt.is_set() or not text:
             return
-        t = threading.Thread(target=self._speak, args=(text,), name="livedesk-local-tts", daemon=True)
+        t = threading.Thread(target=self._speak, args=(text,), name="poltermouse-local-tts", daemon=True)
         self._tts_thread = t
         t.start()
 
@@ -224,7 +224,7 @@ class LocalVoiceSession:
             return
         self._stop_evt.clear()
         self._ensure_dispatch_worker()
-        self._thread = threading.Thread(target=self._run, name="livedesk-local-voice", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="poltermouse-local-voice", daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
@@ -298,10 +298,10 @@ class LocalVoiceSession:
                     "Add-Type -AssemblyName System.Speech; "
                     "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
                     "$s.Rate = 1; "
-                    "$s.Speak($env:LIVEDESK_TTS_TEXT)",
+                    "$s.Speak($env:POLTERMOUSE_TTS_TEXT)",
                 ]
                 env = os.environ.copy()
-                env["LIVEDESK_TTS_TEXT"] = clean
+                env["POLTERMOUSE_TTS_TEXT"] = clean
                 creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         elif shutil.which("spd-say"):
             cmd = ["spd-say", "-w", "-r", "12", clean]
@@ -354,7 +354,7 @@ class LocalVoiceSession:
         from faster_whisper import WhisperModel
 
         threads = max(2, min(6, (os.cpu_count() or 4) // 2))
-        if os.environ.get("LIVEDESK_WHISPER_DEVICE", "auto").lower() != "cpu":
+        if os.environ.get("POLTERMOUSE_WHISPER_DEVICE", "auto").lower() != "cpu":
             try:
                 # Some CUDA installations load the model but abort the process on the
                 # first convolution. Probe a cached model outside the desktop app.
@@ -424,14 +424,14 @@ class LocalVoiceSession:
         _log.info("LOCAL_VOICE utterance (%d chars)", len(text))
         if _END_SESSION_RE.match(text):
             self._stop_tts()
-            self.on_transcript("LiveDesk", "Ending voice session.")
+            self.on_transcript("Poltermouse", "Ending voice session.")
             if self.on_end_session:
                 try:
                     self.on_end_session()
                 except Exception:
                     pass
             elif threading.current_thread() is self._dispatch_thread:
-                threading.Thread(target=self.stop, name="livedesk-local-stop", daemon=True).start()
+                threading.Thread(target=self.stop, name="poltermouse-local-stop", daemon=True).start()
             else:
                 self.stop()
             return
@@ -439,27 +439,27 @@ class LocalVoiceSession:
             self._stop_tts()
             if self.on_stop_task:
                 res = self.on_stop_task()
-                self.on_transcript("LiveDesk", res or "Stopped.")
+                self.on_transcript("Poltermouse", res or "Stopped.")
             return
         if _PAUSE_RE.match(text):
             self._stop_tts()
             if self.on_pause_task:
                 res = self.on_pause_task()
-                self.on_transcript("LiveDesk", res or "Paused.")
+                self.on_transcript("Poltermouse", res or "Paused.")
             return
         if _RESUME_RE.match(text):
             if self.on_resume_task:
                 res = self.on_resume_task()
-                self.on_transcript("LiveDesk", res or "Resumed.")
+                self.on_transcript("Poltermouse", res or "Resumed.")
             return
         if _CLEAR_RE.match(text) and self.on_clear_drawings:
             res = self.on_clear_drawings()
-            self.on_transcript("LiveDesk", res)
+            self.on_transcript("Poltermouse", res)
             self._speak_async("Cleared.")
             return
         if self._is_task_busy() and self.on_steer_task:
             res = self.on_steer_task(text)
-            self.on_transcript("LiveDesk", res)
+            self.on_transcript("Poltermouse", res)
             return
 
         # Run full desktop task through the user's configured subscription provider ($0 API credits!)
@@ -470,7 +470,7 @@ class LocalVoiceSession:
             self.on_error(f"Local Voice task error ({type(e).__name__})")
             return
         if summary:
-            self.on_transcript("LiveDesk", summary)
+            self.on_transcript("Poltermouse", summary)
             self._speak_async(summary)
 
     def _on_mic_chunk(self, chunk: bytes) -> None:

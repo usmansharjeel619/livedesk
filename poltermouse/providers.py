@@ -500,7 +500,7 @@ class OpenAIFastWS(_Base):
             "parallel_tool_calls": True,
             "reasoning": {"effort": self.effort},
             "store": False,
-            "prompt_cache_key": f"livedesk-flat-{model}-{iw}x{ih}",
+            "prompt_cache_key": f"poltermouse-flat-{model}-{iw}x{ih}",
         }
         if self.service_tier and self.service_tier != "default":
             req["service_tier"] = self.service_tier

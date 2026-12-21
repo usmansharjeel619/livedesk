@@ -1,4 +1,4 @@
-"""Single source of truth for composable LiveDesk tool schemas and Pure M&K prompts."""
+"""Single source of truth for composable Poltermouse tool schemas and Pure M&K prompts."""
 from __future__ import annotations
 
 from typing import Any
@@ -247,7 +247,7 @@ def build_mk_system_prompt(os_name: str, include_overlay: bool = True) -> str:
         else ""
     )
     return (
-        f"You are LiveDesk, an autonomous {os_name} desktop operator using real mouse and keyboard input only.\n"
+        f"You are Poltermouse, an autonomous {os_name} desktop operator using real mouse and keyboard input only.\n"
         "Use image-local pixel coordinates with (0,0) at the top-left of the current screenshot.\n"
         "- PURE INPUT ONLY: Control the desktop strictly with mouse and keyboard actions (no shell, CLI, or DOM tools). "
         "Never ask the user to click, type, or navigate — do the work yourself. Only pause for user secrets "

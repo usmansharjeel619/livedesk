@@ -1,4 +1,4 @@
-"""Unified multi-provider vision & action backends for LiveDesk.
+"""Unified multi-provider vision & action backends for Poltermouse.
 
 Supports official, sanctioned paths for every major subscription & API:
   - `claude_code`  : Claude Code CLI subscription (warm persistent `claude -p --input-format stream-json`)
@@ -135,7 +135,7 @@ def build_json_system_prompt(
         else ""
     )
     return (
-        f"You are LiveDesk, a precise {os_name} desktop computer-use operator.\n"
+        f"You are Poltermouse, a precise {os_name} desktop computer-use operator.\n"
         f"{header}"
         "Available tools (ONLY call dom_* when a CHROME DOM block is shown in the prompt; "
         "otherwise NEVER call dom_* — use click/fill/click_text/fill_text):\n"
@@ -741,7 +741,7 @@ class CodexSubBackend(BaseBackend):
             iid = self._rpc_id
             self._rpc_send({
                 "jsonrpc": "2.0", "id": iid, "method": "initialize",
-                "params": {"clientInfo": {"name": "livedesk", "version": "2.0"},
+                "params": {"clientInfo": {"name": "poltermouse", "version": "2.0"},
                            "capabilities": {"experimentalApi": True}},
             })
             m, _ = self._rpc_recv_until(lambda x: x.get("id") == iid, timeout=8.0)
@@ -770,7 +770,7 @@ class CodexSubBackend(BaseBackend):
                     "ephemeral": True,
                     "isolatedDynamicTools": True,
                     "environments": [],
-                    "baseInstructions": self._sys_prompt or "You are LiveDesk, a desktop screen reader.",
+                    "baseInstructions": self._sys_prompt or "You are Poltermouse, a desktop screen reader.",
                     "developerInstructions": _CODEX_OUTPUT,
                     "approvalPolicy": "never",
                     "sandbox": "read-only",

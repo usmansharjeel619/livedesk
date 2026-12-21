@@ -1,7 +1,7 @@
-// LiveDesk Chrome Content Script — 3ms DOM grounding & direct interaction.
+// Poltermouse Chrome Content Script — 3ms DOM grounding & direct interaction.
 (() => {
-  if (window.__livedeskContentLoaded) return;
-  window.__livedeskContentLoaded = true;
+  if (window.__poltermouseContentLoaded) return;
+  window.__poltermouseContentLoaded = true;
   const elMap = new Map();
 
   const SELECTOR = [
@@ -228,7 +228,7 @@
     return { ok: true, text: cleanText(document.body ? document.body.innerText : "") };
   }
 
-  window.__livedeskDOM = {
+  window.__poltermouseDOM = {
     snapshot: buildSnapshot,
     click: doClick,
     fill: doFill,

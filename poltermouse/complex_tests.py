@@ -1,12 +1,12 @@
-"""LiveDesk 10-Task Complex Accuracy & Mid-Stream Interruption Benchmark Suite.
+"""Poltermouse 10-Task Complex Accuracy & Mid-Stream Interruption Benchmark Suite.
 
 Evaluates real multi-app, dense web-UI, multi-step wizard, tiny-control zoom,
 file editing, and mid-stream speech-interruption steering tasks with strict
 objective ground-truth checks (disk files, clipboard, window geometry, DOM tokens).
 
 Usage:
-  .venv/bin/python -m livedesk.complex_tests
-  .venv/bin/python -m livedesk.complex_tests --provider claude_code --tasks 1
+  .venv/bin/python -m poltermouse.complex_tests
+  .venv/bin/python -m poltermouse.complex_tests --provider claude_code --tasks 1
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ import threading
 import time
 from pathlib import Path
 
-from .config import LiveDeskConfig
+from .config import PoltermouseConfig, migrate_user_data
 from .skydive import SkydiveEngine
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -254,7 +254,7 @@ def run_complex_suite(
     model: str = "",
     task_ids: list[int] | None = None,
 ) -> dict:
-    cfg = LiveDeskConfig.load()
+    cfg = PoltermouseConfig.load()
     key = cfg.resolve_api_key()
     eng = SkydiveEngine(
         key=key,
@@ -494,6 +494,7 @@ def run_complex_suite(
 
 
 def main() -> None:
+    migrate_user_data()
     ap = argparse.ArgumentParser()
     ap.add_argument("--provider", default="openai_api")
     ap.add_argument("--model", default="")

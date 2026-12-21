@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "LiveDesk DOM Bridge",
+  "name": "Poltermouse DOM Bridge",
   "version": "1.0.0",
-  "description": "Local 3ms DOM grounding & direct control bridge for LiveDesk desktop operator.",
+  "description": "Local 3ms DOM grounding & direct control bridge for Poltermouse desktop operator.",
   "permissions": ["activeTab", "tabs", "scripting"],
   "host_permissions": ["<all_urls>"],
   "background": {

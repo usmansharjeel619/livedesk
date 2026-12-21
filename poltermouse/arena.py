@@ -5,7 +5,7 @@ Each correct click starts a new round with a new word and new positions, so the
 agent must look again every step. Runs as its own process and reports progress
 as JSON lines on stdout (ready / round / hit / miss / done).
 
-    python -m livedesk.arena --rounds 5 --seed 7
+    python -m poltermouse.arena --rounds 5 --seed 7
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def main():
     rng = random.Random(args.seed)
 
     root = tk.Tk()
-    root.title("LiveDesk Arena")
+    root.title("Poltermouse Arena")
     root.geometry(args.geometry)
     root.attributes("-topmost", True)
     root.configure(bg="#f4f4f0")

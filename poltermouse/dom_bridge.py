@@ -23,8 +23,8 @@ from typing import Any
 import httpx
 import websockets
 
-DEFAULT_DOM_PORT = int(os.environ.get("LIVEDESK_DOM_PORT", "18765"))
-DEFAULT_CDP_PORT = int(os.environ.get("LIVEDESK_CDP_PORT", "9222"))
+DEFAULT_DOM_PORT = int(os.environ.get("POLTERMOUSE_DOM_PORT", "18765"))
+DEFAULT_CDP_PORT = int(os.environ.get("POLTERMOUSE_CDP_PORT", "9222"))
 EXTENSION_DIR = Path(__file__).resolve().parent.parent / "chrome_extension"
 _CONTENT_JS_PATH = EXTENSION_DIR / "content.js"
 _ALLOWED_ORIGINS = [re.compile(r"^(?:chrome|moz)-extension://.+$")]
@@ -208,7 +208,7 @@ class ChromeDOMBridge:
                         origins=_ALLOWED_ORIGINS,
                     )
                 except OSError:
-                    # Port already held by another LiveDesk instance; stay dormant cleanly.
+                    # Port already held by another Poltermouse instance; stay dormant cleanly.
                     server = None
                 self._ready_evt.set()
 
@@ -279,7 +279,7 @@ class ChromeDOMBridge:
 
         try:
             # Ensure our single-source-of-truth content.js DOM engine is injected on this page
-            has_dom = await _eval("Boolean(window.__livedeskDOM)")
+            has_dom = await _eval("Boolean(window.__poltermouseDOM)")
             if not has_dom:
                 js = self._get_content_js()
                 if not js:
@@ -288,15 +288,15 @@ class ChromeDOMBridge:
 
             p_json = json.dumps(params or {})
             if op == "snapshot":
-                expr = f"(() => {{ const p = {p_json}; return window.__livedeskDOM.snapshot(p.max_elements, p.max_text); }})()"
+                expr = f"(() => {{ const p = {p_json}; return window.__poltermouseDOM.snapshot(p.max_elements, p.max_text); }})()"
             elif op == "click":
-                expr = f"(() => {{ const p = {p_json}; return window.__livedeskDOM.click(p.id); }})()"
+                expr = f"(() => {{ const p = {p_json}; return window.__poltermouseDOM.click(p.id); }})()"
             elif op == "fill":
-                expr = f"(() => {{ const p = {p_json}; return window.__livedeskDOM.fill(p.id, p.text, p.enter); }})()"
+                expr = f"(() => {{ const p = {p_json}; return window.__poltermouseDOM.fill(p.id, p.text, p.enter); }})()"
             elif op == "select":
-                expr = f"(() => {{ const p = {p_json}; return window.__livedeskDOM.select(p.id, p.option); }})()"
+                expr = f"(() => {{ const p = {p_json}; return window.__poltermouseDOM.select(p.id, p.option); }})()"
             elif op == "read":
-                expr = f"(() => {{ const p = {p_json}; return window.__livedeskDOM.read(p.selector); }})()"
+                expr = f"(() => {{ const p = {p_json}; return window.__poltermouseDOM.read(p.selector); }})()"
             else:
                 return {"ok": False, "error": f"Unknown op: {op}"}
             val = await _eval(expr)
@@ -421,7 +421,7 @@ class ChromeDOMBridge:
 
 
 if __name__ == "__main__":
-    print(f"LiveDesk Chrome DOM Bridge Extension directory: {EXTENSION_DIR}")
+    print(f"Poltermouse Chrome DOM Bridge Extension directory: {EXTENSION_DIR}")
     print("Install in Chrome:")
     print("  1. Open chrome://extensions")
     print("  2. Enable 'Developer mode'")

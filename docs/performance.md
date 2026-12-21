@@ -1,12 +1,12 @@
-# LiveDesk performance report
+# Poltermouse performance report
 
 December 20, 2026 · Linux X11 · [Measurements](../results/performance-20261220.json)
 
-The baseline is commit `3f92b9c`. These are small before-and-after checks on one machine. They measure LiveDesk versions. OpenAI’s [Skydive tests](https://openai.com/index/meet-skydive/) use other tasks and infrastructure.
+The baseline is commit `3f92b9c`. These are small before-and-after checks on one machine. They measure Poltermouse versions. OpenAI’s [Skydive tests](https://openai.com/index/meet-skydive/) use other tasks and infrastructure.
 
 ## What changed
 
-- **Window control.** Exact, unique window names can go directly to the window manager. LiveDesk verifies the active window ID. Ambiguous commands use the planner. Recognized app launches can also skip the first model call.
+- **Window control.** Exact, unique window names can go directly to the window manager. Poltermouse verifies the active window ID. Ambiguous commands use the planner. Recognized app launches can also skip the first model call.
 - **Fresh observations.** A change in a small checkbox can cover only one sampled pixel. The detector counts this as feedback while keeping motion separate from page-load timing. It waits for a frame after typing finishes and refreshes the image even in animated areas. Zoom coordinates refer to the current crop.
 - **Live reading.** The [Live delegation guide](https://developers.openai.com/api/docs/guides/live-delegation) explains how the backend receives sampled video frames. A tight crop can now travel in the tool result to the same backend. Images larger than 45,000 JPEG bytes after a second encoding attempt use the separate reader. Its answer is reusable only when the region, captured pixels and question match within that task. A requested watch checks locally for up to eight seconds.
 - **Limits and recovery.** Batched Live actions run in order and send their results together. Duplicate call IDs, stopped actions and stale connections cannot repeat desktop input. Typed verification that fails after two retries leaves the task incomplete. Optional limits for tokens, session duration and standby start disabled.
@@ -61,7 +61,7 @@ December 20, 2026 · Linux X11 (isolated `Xvnc` + `xfwm4`, 2560×1600)
 ### What changed
 
 - **Ambient Skydive UI (no chatbot window).** Replaced the 1060×720 chat Studio window with a sleek 608×60 px always-on-top floating command capsule, ephemeral single-result HUD chip, sculptural top-center Live Orb, system tray, global hotkeys (`Ctrl+Shift+Space`, `Alt+Shift+L`), and an on-demand tabbed Preferences dialog.
-- **Native in-process visual grounding (`livedesk/grounding.py`).** Warm `ctypes` binding to `libtesseract.so.5` kept in memory (~18–55 ms on crops, ~1 ms cached hits) with OpenCV native-resolution checkbox/radio/input box refinement and lazy dark-CTA button scanning. Exposed as `click_text` and `fill_text` in both typed mode and `gpt-live-1.2` Live Video mode, plus ~12 ms nearby-label miss diagnostics.
+- **Native in-process visual grounding (`poltermouse/grounding.py`).** Warm `ctypes` binding to `libtesseract.so.5` kept in memory (~18–55 ms on crops, ~1 ms cached hits) with OpenCV native-resolution checkbox/radio/input box refinement and lazy dark-CTA button scanning. Exposed as `click_text` and `fill_text` in both typed mode and `gpt-live-1.2` Live Video mode, plus ~12 ms nearby-label miss diagnostics.
 - **Luna-first smart routing + monotonic escalation + cache warmup.** Pre-warms OpenAI's WebSocket prompt cache with `SKYDIVE_SYSTEM` + `SKYDIVE_TOOLS` (`generate: false`) so Step 1 immediately hits the 1,485-token prompt cache. Standard browser steps run on `gpt-6-luna` Fast (`$0.10/M`) with sharp `detail: "original"` window crops; if recovery is ever needed, escalation to `gpt-6.1-terra` stays monotonic for the rest of that task so models never thrash state or cache.
 - **Deterministic local fast paths.** Added verified zero-token local `open_url` (eliminating step-0 model round trips on browser tasks) and `tile_window` (~15 ms local EWMH snap), alongside exact `focus_window` (9.2 ms median).
 - **Compositor-accurate settling & adaptive Live Video.** Fixed the small-checkbox 480 ms settle stall while guaranteeing multi-action browser batches finish 60 Hz compositor paint before capturing the next frame. Added instant post-action frame push (`_ScreenVideoTrack.push_now()`), adaptive 1.5–4.5 FPS video pacing, and event-driven WebRTC ICE gathering.
@@ -85,11 +85,11 @@ December 20, 2026 · Linux X11 (isolated `Xvnc` + `xfwm4`, 2560×1600) · [Codex
 
 ### What changed
 
-- **Chrome DOM Bridge (`livedesk/dom_bridge.py` + `chrome_extension/`).** Loopback WebSocket bridge (`127.0.0.1:18765`, strict `chrome-extension://` origin guard) for our MV3 Chrome extension, plus automatic loopback Chrome DevTools Protocol (CDP) fallback (`127.0.0.1:9222`) sharing the same `chrome_extension/content.js` engine. Delivers ~3 ms structured DOM snapshots (`dom/0px` zero-image turns) and exact `dom_click`, `dom_fill`, `dom_select`, and `dom_read` actions, automatically falling back to vision on canvas-heavy pages.
-- **Warm persistent `codex app-server` backend (`livedesk/backends.py`).** Replaced cold per-step `codex exec` spawns (~6–18 s, up to 62k tokens) with a persistent JSON-RPC `codex app-server` subprocess with built-in shell/browser/plugin tools disabled (`--disable shell_tool ...`) and `service_tier="fast"`. Warm turns drop to **1.1–3.2 s** with zero spurious shell tool attempts, while preserving automatic fallback to stripped `codex exec`.
-- **Semantic action memory & upgraded grounding (`livedesk/grounding.py`, `livedesk/a11y.py`).** Every visual `click`/`dclick`/`fill` tags what was clicked in action history (`click(278,130 [Overdue])`) to prevent duplicate clicks. Added lazy ONNX `RapidOCR` Tier-2 OCR fallback for faint placeholders and dark CTA buttons, OpenCV geometric icon detection (`close`, `menu`, `plus`, `search`, `back`), and a timeout-bounded active-window AT-SPI2 helper.
-- **Local Macro Replay Cache (`livedesk/macros.py`).** Automatically records safe, coordinate-free, verified multi-step workflows in `~/.livedesk/macros.json` (`0600`) and replays matching repeats locally in milliseconds at **0 model tokens**.
-- **Faster Live Voice & Ambient Dock UX (`livedesk/voice.py`, `livedesk/audio.py`, `livedesk/app.py`).** Defaulted Live backend to `gpt-6-luna`, added `dom_*` tools to `LIVE_VIDEO_TOOLS`, added early streaming transcript speculation (`on_early_transcript`) to pre-grab frames/DOM while the user finishes speaking, added a PulseAudio/sounddevice microphone picker with low-gain warning, `↑`/`↓` command history, auto-tuck dock on Live, and multi-monitor selection.
+- **Chrome DOM Bridge (`poltermouse/dom_bridge.py` + `chrome_extension/`).** Loopback WebSocket bridge (`127.0.0.1:18765`, strict `chrome-extension://` origin guard) for our MV3 Chrome extension, plus automatic loopback Chrome DevTools Protocol (CDP) fallback (`127.0.0.1:9222`) sharing the same `chrome_extension/content.js` engine. Delivers ~3 ms structured DOM snapshots (`dom/0px` zero-image turns) and exact `dom_click`, `dom_fill`, `dom_select`, and `dom_read` actions, automatically falling back to vision on canvas-heavy pages.
+- **Warm persistent `codex app-server` backend (`poltermouse/backends.py`).** Replaced cold per-step `codex exec` spawns (~6–18 s, up to 62k tokens) with a persistent JSON-RPC `codex app-server` subprocess with built-in shell/browser/plugin tools disabled (`--disable shell_tool ...`) and `service_tier="fast"`. Warm turns drop to **1.1–3.2 s** with zero spurious shell tool attempts, while preserving automatic fallback to stripped `codex exec`.
+- **Semantic action memory & upgraded grounding (`poltermouse/grounding.py`, `poltermouse/a11y.py`).** Every visual `click`/`dclick`/`fill` tags what was clicked in action history (`click(278,130 [Overdue])`) to prevent duplicate clicks. Added lazy ONNX `RapidOCR` Tier-2 OCR fallback for faint placeholders and dark CTA buttons, OpenCV geometric icon detection (`close`, `menu`, `plus`, `search`, `back`), and a timeout-bounded active-window AT-SPI2 helper.
+- **Local Macro Replay Cache (`poltermouse/macros.py`).** Automatically records safe, coordinate-free, verified multi-step workflows in `~/.poltermouse/macros.json` (`0600`) and replays matching repeats locally in milliseconds at **0 model tokens**.
+- **Faster Live Voice & Ambient Dock UX (`poltermouse/voice.py`, `poltermouse/audio.py`, `poltermouse/app.py`).** Defaulted Live backend to `gpt-6-luna`, added `dom_*` tools to `LIVE_VIDEO_TOOLS`, added early streaming transcript speculation (`on_early_transcript`) to pre-grab frames/DOM while the user finishes speaking, added a PulseAudio/sounddevice microphone picker with low-gain warning, `↑`/`↓` command history, auto-tuck dock on Live, and multi-monitor selection.
 
 ### Measured results via Codex CLI subscription (0 paid API usage)
 
@@ -108,7 +108,7 @@ December 20, 2026 · Linux X11 (isolated `Xvnc` + `xfwm4`, 2560×1600) · [Codex
 
 ## Reproduction
 
-Run offline regressions from the project root with `python -m unittest discover -s tests`. For the paid synthetic test, run `python -m livedesk.live_bench --use-api`. Add `--backend gpt-6-luna` to compare the lower-cost backend.
+Run offline regressions from the project root with `python -m unittest discover -s tests`. For the paid synthetic test, run `python -m poltermouse.live_bench --use-api`. Add `--backend gpt-6-luna` to compare the lower-cost backend.
 
 Run each desktop script in a separate disposable X11 session with a window manager, a new home directory and an isolated D-Bus session. These scripts control the test display and can send its contents to the configured OpenAI account. The browser fixture needs Chrome with first-run prompts already dismissed and the calculator test needs GNOME Calculator. Set `OPENAI_API_KEY` or supply `--config` with a path to your local configuration.
 
@@ -123,7 +123,7 @@ Use the same scripts with the baseline package for comparison. On the baseline, 
 
 December 21, 2026 · Linux X11 · [Individual samples](../results/latency-20261221.json)
 
-A warm LiveDesk engine sent real XTest input to a separate GTK application on a disposable 1440×900 Xvnc display with xfwm4 and a private D-Bus session. Pure Mouse & Keyboard and the safety monitor were on. The overlay was off. Model access raised an error in the test. All 100 commands reached the expected handler, including all three wheel ticks for each scroll.
+A warm Poltermouse engine sent real XTest input to a separate GTK application on a disposable 1440×900 Xvnc display with xfwm4 and a private D-Bus session. Pure Mouse & Keyboard and the safety monitor were on. The overlay was off. Model access raised an error in the test. All 100 commands reached the expected handler, including all three wheel ticks for each scroll.
 
 The timer starts at `run_task` and ends at the first matching event in GTK. For the button, the event is its click handler. Each command ran 20 times in rotating order. The first label lookup includes accessibility worker startup. The overall median was **4.36 ms**, the 95th percentile **61.54 ms** and the maximum **140.49 ms**. 94 of 100 events arrived within 50 ms. Engine return time had a **12.28 ms** median. A key can reach the app before the engine releases it, and an app can process queued input after the engine returns.
 
@@ -135,9 +135,9 @@ The timer starts at `run_task` and ends at the first matching event in GTK. For 
 | Scroll down | 10.72 ms |
 | Click Apricot by accessible name | 16.89 ms |
 
-A [second 100-command run](../results/latency-overlay-20261221.json) used Xvfb with SHAPE 1.1 and the overlay active. All 100 inputs arrived. Median time to first event was **2.78 ms**, the 95th percentile **52.04 ms** and median engine return time **19.19 ms**. The two displays use different X servers, so the difference cannot be attributed to the overlay. On older servers with SHAPE 1.0, LiveDesk now skips the overlay to keep it from intercepting mouse clicks.
+A [second 100-command run](../results/latency-overlay-20261221.json) used Xvfb with SHAPE 1.1 and the overlay active. All 100 inputs arrived. Median time to first event was **2.78 ms**, the 95th percentile **52.04 ms** and median engine return time **19.19 ms**. The two displays use different X servers, so the difference cannot be attributed to the overlay. On older servers with SHAPE 1.0, Poltermouse now skips the overlay to keep it from intercepting mouse clicks.
 
-The test excludes launch, dock submission, painted frames, speech and model generation. It checks delivery of the intended input. It does not measure how quickly an arbitrary application finishes processing a command. OsmoDive and LiveDesk have not been timed on the same hardware and tasks.
+The test excludes launch, dock submission, painted frames, speech and model generation. It checks delivery of the intended input. It does not measure how quickly an arbitrary application finishes processing a command. OsmoDive and Poltermouse have not been timed on the same hardware and tasks.
 
 To reproduce, use an empty disposable X11 desktop with a window manager, a private D-Bus session and the system Python GTK 3 and AT-SPI bindings. On Ubuntu these are provided by `python3-gi`, `gir1.2-gtk-3.0` and `gir1.2-atspi-2.0`. The GTK application must be able to publish its controls. Leave out `--labels` to test only keyboard and wheel input. Add `--overlay` to require a running click-through overlay.
 
@@ -170,7 +170,7 @@ Each provider was then timed alone with a 960×600 screenshot and a one-key answ
 
 Codex answered a 34-token prompt no faster than a 2,900-token one, so its floor is per request and not prompt size. Codex caches the prompt per thread. One Codex turn in these checks produced nothing for 54 s.
 
-LiveDesk now keeps one Codex thread or Claude process for a task. It prepares the next one while idle: at start, after each task, when the dock opens or its first character is typed, and on early Local Voice text. Preparing spends one small fixed turn per task. A Codex thread is replaced after 8 views and a Claude process after 14. A round with no output after 4 s (Codex) or 3 s (Claude) is interrupted and sent once more, only if none of its actions has run. The Claude process starts with no tools, MCP servers or user settings.
+Poltermouse now keeps one Codex thread or Claude process for a task. It prepares the next one while idle: at start, after each task, when the dock opens or its first character is typed, and on early Local Voice text. Preparing spends one small fixed turn per task. A Codex thread is replaced after 8 views and a Claude process after 14. A round with no output after 4 s (Codex) or 3 s (Claude) is interrupted and sent once more, only if none of its actions has run. The Claude process starts with no tools, MCP servers or user settings.
 
 The same request was then run end to end by `tests/research_bench.py`: the real engine and provider, real Chrome with a throwaway profile on a disposable Xvfb display, and local stand-in pages for Docs, a search page and three sources. The timer runs from `run_task` to its return. Both navigation steps ran locally. Each provider then needed five rounds: open the source, return to Docs, open a blank document, paste the report, confirm.
 

@@ -12,7 +12,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .config import LiveDeskConfig
+from .config import PoltermouseConfig, migrate_user_data
 from .skydive import SkydiveEngine
 from .voice import GPTLiveSession
 
@@ -37,7 +37,7 @@ class Cards:
 
 
 def run(backend_model="gpt-6.1-terra"):
-    key = LiveDeskConfig.load().resolve_api_key()
+    key = PoltermouseConfig.load().resolve_api_key()
     if not key:
         raise RuntimeError("An OpenAI API key is required.")
     # Do not initialize any native input, capture or clipboard backends.
@@ -121,6 +121,7 @@ def run(backend_model="gpt-6.1-terra"):
 
 
 if __name__ == "__main__":
+    migrate_user_data()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--use-api", action="store_true", required=True, help="Allow paid GPT-Live requests")
     parser.add_argument("--backend", default="gpt-6.1-terra")

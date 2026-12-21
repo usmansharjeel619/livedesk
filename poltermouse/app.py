@@ -1,4 +1,4 @@
-"""LiveDesk — Ambient Skydive-Style Desktop Operator (No Chatbot Window).
+"""Poltermouse — Ambient Skydive-Style Desktop Operator (No Chatbot Window).
 
 True desktop-native AI operator UI inspired by OpenAI Skydive & Raycast:
   - ZERO chatbot window, ZERO message bubbles, ZERO conversation scrollback
@@ -34,9 +34,13 @@ from .config import (
     VOICE_MODES,
     VOICE_MODELS,
     VOICES,
-    LiveDeskConfig,
+    PoltermouseConfig,
     detect_cli_subscriptions,
+    migrate_user_data,
 )
+
+if __name__ == "__main__":
+    migrate_user_data()  # before the imports below create ~/.poltermouse
 from .cursor_art import ClickRipple, draw_ai_cursor, draw_click_ripples, draw_comet_trail
 from .dom_bridge import EXTENSION_DIR
 from .grid_bench import OPENAI_REF, run_grid_test
@@ -836,7 +840,7 @@ class SplitCursorPreview(QtWidgets.QWidget):
             x, y, _ = self._trail[-1]
             draw_ai_cursor(
                 p, x, y, now, self.theme,
-                style=self.cursor_style, badge_text="LiveDesk", thinking=False, opacity=1.0,
+                style=self.cursor_style, badge_text="Poltermouse", thinking=False, opacity=1.0,
             )
         p.setClipping(False)
         p.setPen(QtGui.QPen(QtGui.QColor(self.theme.border), 1.0))
@@ -1004,7 +1008,7 @@ class ApprovalDialog(QtWidgets.QDialog):
         category = _infer_approval_category(safe_reason)
 
         self.setObjectName("ApprovalDialog")
-        self.setWindowTitle("LiveDesk — Action Approval")
+        self.setWindowTitle("Poltermouse — Action Approval")
         self.setWindowFlags(
             QtCore.Qt.Dialog
             | QtCore.Qt.WindowStaysOnTopHint
@@ -1574,7 +1578,7 @@ class SkydiveDock(QtWidgets.QWidget):
         self._dock_detail = ""
         self._drag_pos: QtCore.QPoint | None = None
 
-        self.setWindowTitle("LiveDesk")
+        self.setWindowTitle("Poltermouse")
         self.setWindowFlags(
             QtCore.Qt.FramelessWindowHint
             | QtCore.Qt.WindowStaysOnTopHint
@@ -1599,7 +1603,7 @@ class SkydiveDock(QtWidgets.QWidget):
 
         self.input = _DockInput()
         self.input.setObjectName("ComposerInput")
-        self.input.setPlaceholderText("Tell LiveDesk what to do...  (Ctrl+Shift+Space)")
+        self.input.setPlaceholderText("Tell Poltermouse what to do...  (Ctrl+Shift+Space)")
         self.input.returnPressed.connect(self._on_submit)
         self.input.queue_pressed.connect(self._on_queue)
         self.input.escape_pressed.connect(self._on_escape)
@@ -1692,7 +1696,7 @@ class SkydiveDock(QtWidgets.QWidget):
         self.btn_quit.setProperty("variant", "ghost")
         self.btn_quit.setFixedSize(24, 24)
         self.btn_quit.setCursor(QtCore.Qt.PointingHandCursor)
-        self.btn_quit.setToolTip("Quit LiveDesk (Ctrl+Q)")
+        self.btn_quit.setToolTip("Quit Poltermouse (Ctrl+Q)")
         self.btn_quit.clicked.connect(self.quit_app.emit)
         lay.addWidget(self.btn_quit)
 
@@ -1824,7 +1828,7 @@ class SkydiveDock(QtWidgets.QWidget):
         elif self._dock_state == "error":
             self.input.setPlaceholderText("Retry or type a new command...  (Ctrl+Shift+Space)")
         else:
-            self.input.setPlaceholderText("Tell LiveDesk what to do...  (Ctrl+Shift+Space)")
+            self.input.setPlaceholderText("Tell Poltermouse what to do...  (Ctrl+Shift+Space)")
 
     def place_default(self, saved_x: int = -1, saved_y: int = -1) -> None:
         sc = QtWidgets.QApplication.primaryScreen()
@@ -1908,7 +1912,7 @@ class SkydiveDock(QtWidgets.QWidget):
         m_prefs = menu.addAction("Preferences...")
         m_hide = menu.addAction("Hide Dock")
         menu.addSeparator()
-        m_quit = menu.addAction("Quit LiveDesk")
+        m_quit = menu.addAction("Quit Poltermouse")
         chosen = menu.exec_(gpos)
         if chosen == m_live:
             self.toggle_voice.emit()
@@ -1944,7 +1948,7 @@ class SettingsDialog(QtWidgets.QDialog):
     run_bench_requested = QtCore.pyqtSignal(str, int)
     quit_requested = QtCore.pyqtSignal()
 
-    def __init__(self, cfg: LiveDeskConfig, theme: Theme, parent=None):
+    def __init__(self, cfg: PoltermouseConfig, theme: Theme, parent=None):
         super().__init__(parent)
         self.cfg = cfg
         self.theme = theme
@@ -1952,7 +1956,7 @@ class SettingsDialog(QtWidgets.QDialog):
         self._prov_by_label = {v: k for k, v in PROVIDERS}
 
         self.setObjectName("SettingsDialog")
-        self.setWindowTitle("LiveDesk Preferences")
+        self.setWindowTitle("Poltermouse Preferences")
         self.resize(700, 580)
         self.setMinimumSize(620, 480)
 
@@ -2005,7 +2009,7 @@ class SettingsDialog(QtWidgets.QDialog):
         self.save_toast.setProperty("role", "muted")
         self.save_toast.setVisible(False)
         footer.addWidget(self.save_toast)
-        self.btn_quit_app = QtWidgets.QPushButton("Quit LiveDesk")
+        self.btn_quit_app = QtWidgets.QPushButton("Quit Poltermouse")
         self.btn_quit_app.setProperty("variant", "danger_ghost")
         self.btn_quit_app.setCursor(QtCore.Qt.PointingHandCursor)
         self.btn_quit_app.clicked.connect(self.quit_requested.emit)
@@ -2289,7 +2293,7 @@ class SettingsDialog(QtWidgets.QDialog):
 
         self._section(col, "AI CURSOR")
         ch = QtWidgets.QHBoxLayout()
-        cs = QtWidgets.QLabel("Replaces your OS cursor while LiveDesk operates on screen")
+        cs = QtWidgets.QLabel("Replaces your OS cursor while Poltermouse operates on screen")
         cs.setProperty("role", "muted")
         ch.addWidget(cs)
         ch.addStretch()
@@ -2314,7 +2318,7 @@ class SettingsDialog(QtWidgets.QDialog):
 
         self._section(col, "OVERLAY & SAFETY")
         gb = self._group(col)
-        self.sw_replace_cur = self._switch_row(gb, "Transform system cursor during tasks", "Hides OS pointer while LiveDesk acts", self.cfg.replace_system_cursor, self.appearance_switched.emit)
+        self.sw_replace_cur = self._switch_row(gb, "Transform system cursor during tasks", "Hides OS pointer while Poltermouse acts", self.cfg.replace_system_cursor, self.appearance_switched.emit)
         self._div(gb)
         self.sw_overlay = self._switch_row(gb, "On-screen annotations & tap ripples", "Draws Skydive circles, arrows, text, and click ripples on display", self.cfg.use_overlay, self.appearance_switched.emit)
         self._div(gb)
@@ -2334,7 +2338,7 @@ class SettingsDialog(QtWidgets.QDialog):
         self.sw_pure_mk = self._switch_row(
             g_mode,
             "Pure Mouse & Keyboard mode (Recommended)",
-            "Restricts LiveDesk strictly to real mouse & keyboard actions — disables Chrome DOM bridge and macro shortcuts",
+            "Restricts Poltermouse strictly to real mouse & keyboard actions — disables Chrome DOM bridge and macro shortcuts",
             bool(self.cfg.pure_mouse_keyboard),
             self._on_pure_mk_toggled,
         )
@@ -2360,7 +2364,7 @@ class SettingsDialog(QtWidgets.QDialog):
         self._mon_entries = list_monitors()
         mon_labels = [lbl for _, lbl in self._mon_entries]
         cur_mon_lbl = next((lbl for mid, lbl in self._mon_entries if mid == self.cfg.monitor_index), mon_labels[0])
-        self.s_monitor = self._combo_row(g_fast, "Active display monitor", "Which monitor LiveDesk captures and operates on", mon_labels, cur_mon_lbl)
+        self.s_monitor = self._combo_row(g_fast, "Active display monitor", "Which monitor Poltermouse captures and operates on", mon_labels, cur_mon_lbl)
         self._div(g_fast)
         self.sw_dom = self._switch_row(g_fast, "Chrome DOM Bridge (3 ms zero-image web control)", f"Load unpacked extension from {EXTENSION_DIR.name}/ in chrome://extensions", self.cfg.use_dom_bridge)
         self.dom_pure_note = QtWidgets.QLabel("Disabled in Pure Mouse & Keyboard mode — no browser debugging bridge")
@@ -2483,7 +2487,7 @@ class SettingsDialog(QtWidgets.QDialog):
         inp.setEchoMode(QtWidgets.QLineEdit.Normal if hidden else QtWidgets.QLineEdit.Password)
         eye.setIcon(svg_icon("eye_off" if hidden else "eye", self.theme.text_muted, 14))
 
-    def sync_into_config(self) -> LiveDeskConfig:
+    def sync_into_config(self) -> PoltermouseConfig:
         c = self.cfg
         c.provider = self._prov_by_label.get(self.s_provider.currentText(), "openai_api")
         c.openai_api_key = self.in_key.text().strip()
@@ -2541,7 +2545,7 @@ class SettingsDialog(QtWidgets.QDialog):
         )
         return c
 
-    def refresh_mode_switches(self, cfg: LiveDeskConfig) -> None:
+    def refresh_mode_switches(self, cfg: PoltermouseConfig) -> None:
         self.sw_pure_mk.setChecked(bool(cfg.pure_mouse_keyboard))
         self._on_pure_mk_toggled()
 
@@ -2573,7 +2577,7 @@ class SettingsDialog(QtWidgets.QDialog):
         self.btn_demo_cur.setIcon(svg_icon("play", theme.text_secondary, 13))
 
     def closeEvent(self, ev: QtGui.QCloseEvent) -> None:
-        # Hide dialog without quitting LiveDesk!
+        # Hide dialog without quitting Poltermouse!
         ev.ignore()
         self.hide()
 
@@ -2608,7 +2612,7 @@ class SkydiveController(QtCore.QObject):
     def __init__(self, app: QtWidgets.QApplication):
         super().__init__()
         self._app = app
-        self.cfg = LiveDeskConfig.load()
+        self.cfg = PoltermouseConfig.load()
         self.cfg.theme = normalize_theme_id(self.cfg.theme)
         self.cfg.cursor_style = normalize_cursor_style(self.cfg.cursor_style)
         self.theme = get_theme(self.cfg.theme)
@@ -2770,9 +2774,9 @@ class SkydiveController(QtCore.QObject):
         live_ok = bool(st.get("toggle_live"))
         if hasattr(self, "tray"):
             if dock_ok and live_ok:
-                self.tray.setToolTip("LiveDesk — Ctrl+Shift+Space (Dock) · Alt+Shift+L (Live)")
+                self.tray.setToolTip("Poltermouse — Ctrl+Shift+Space (Dock) · Alt+Shift+L (Live)")
             else:
-                self.tray.setToolTip("LiveDesk — Desktop Operator (global hotkey partially unavailable)")
+                self.tray.setToolTip("Poltermouse — Desktop Operator (global hotkey partially unavailable)")
 
     def _current_monitor_rect(self) -> tuple[int, int, int, int] | None:
         eng = self.engine
@@ -2986,7 +2990,7 @@ class SkydiveController(QtCore.QObject):
 
     def _setup_tray(self) -> None:
         self.tray = QtWidgets.QSystemTrayIcon(self._make_tray_icon(), self)
-        self.tray.setToolTip("LiveDesk — Ambient Desktop Operator (Ctrl+Shift+Space)")
+        self.tray.setToolTip("Poltermouse — Ambient Desktop Operator (Ctrl+Shift+Space)")
         menu = QtWidgets.QMenu()
         menu.addAction("Show / Focus Command Bar", self.show_dock)
         self._tray_live_act = menu.addAction("Start Live Voice + Video", self._on_orb_clicked)
@@ -3001,7 +3005,7 @@ class SkydiveController(QtCore.QObject):
         menu.addAction("Task Queue && Progress...", self._toggle_popover)
         menu.addAction("Preferences...", lambda: self.settings.open_tab(0))
         menu.addSeparator()
-        menu.addAction("Quit LiveDesk", self.quit)
+        menu.addAction("Quit Poltermouse", self.quit)
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(self._on_tray_activated)
         if QtWidgets.QSystemTrayIcon.isSystemTrayAvailable():
@@ -3433,14 +3437,14 @@ class SkydiveController(QtCore.QObject):
 
     def _on_live_caption(self, speaker: str, text: str) -> None:
         # Replies are not spoken by default, so answers and errors are shown even while the dock is tucked.
-        if not self.dock.isVisible() and speaker not in ("LiveDesk", "Error"):
+        if not self.dock.isVisible() and speaker not in ("Poltermouse", "Error"):
             return
         safe_text = self._redact(text)
         if speaker == "Error":
             self._on_error(safe_text)
         elif speaker == "Tool":
             self._show_toast(safe_text, meta="live-video", dot_color=self.theme.status_ok, auto_hide_ms=5000)
-        elif speaker == "LiveDesk":
+        elif speaker == "Poltermouse":
             self._show_toast(safe_text, dot_color=self.theme.status_ok, copyable=True, auto_hide_ms=8000)
 
     def _on_activity(self, mode: str, label: str) -> None:
@@ -3604,7 +3608,7 @@ class SkydiveController(QtCore.QObject):
         self._sync_progress_ui()
 
     def _end_live_session(self) -> None:
-        """Disconnect live voice & capture cleanly without blocking the GUI thread or quitting LiveDesk."""
+        """Disconnect live voice & capture cleanly without blocking the GUI thread or quitting Poltermouse."""
         self._voice_connect_cancel.set()
         with self._state_lock:
             self._voice_connecting = False
@@ -3622,7 +3626,7 @@ class SkydiveController(QtCore.QObject):
                     sess.stop()
                 except Exception:
                     pass
-            threading.Thread(target=_stop_voice_bg, name="livedesk-voice-stop", daemon=True).start()
+            threading.Thread(target=_stop_voice_bg, name="poltermouse-voice-stop", daemon=True).start()
             self._show_toast("Live session ended", dot_color=self.theme.text_muted, auto_hide_ms=2500)
 
     def _on_voice_connecting_ui(self, connecting: bool) -> None:
@@ -4066,7 +4070,7 @@ class SkydiveController(QtCore.QObject):
                 except Exception:
                     pass
 
-        t = threading.Thread(target=_cleanup_io, name="livedesk-shutdown", daemon=True)
+        t = threading.Thread(target=_cleanup_io, name="poltermouse-shutdown", daemon=True)
         t.start()
         t.join(timeout=2.5)
 
@@ -4081,7 +4085,7 @@ class SkydiveController(QtCore.QObject):
         self._app.quit()
 
 
-LiveDeskWindow = SkydiveController
+PoltermouseWindow = SkydiveController
 
 
 def main() -> None:
@@ -4093,7 +4097,7 @@ def main() -> None:
     QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_EnableHighDpiScaling, True)
     QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_UseHighDpiPixmaps, True)
     app = QtWidgets.QApplication(sys.argv)
-    app.setApplicationName("LiveDesk")
+    app.setApplicationName("Poltermouse")
     app.setQuitOnLastWindowClosed(False)
     ctrl = SkydiveController(app)
     app.aboutToQuit.connect(ctrl._shutdown_once)

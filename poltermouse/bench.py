@@ -5,12 +5,12 @@ correct click shuffles the buttons, so the agent has to look again each step.
 Actions are fenced to the Arena window and keyboard input is disabled.
 
 Examples
-  python -m livedesk.bench --provider oracle                        # pipeline floor (XShm + XTest)
-  python -m livedesk.bench --provider luna --mode full              # gpt-6-luna WS Fast (<1s!)
-  python -m livedesk.bench --provider terra-fast --mode full        # gpt-6.1-terra WS Fast (<1s!)
-  python -m livedesk.bench --provider luna-computer --mode full     # gpt-6-luna built-in computer tool WS Fast
-  python -m livedesk.bench --provider fast-suite --mode full        # compare oracle, luna, terra-fast, luna-computer
-  python -m livedesk.bench --provider openai --mode full            # legacy HTTP SSE Terra baseline
+  python -m poltermouse.bench --provider oracle                        # pipeline floor (XShm + XTest)
+  python -m poltermouse.bench --provider luna --mode full              # gpt-6-luna WS Fast (<1s!)
+  python -m poltermouse.bench --provider terra-fast --mode full        # gpt-6.1-terra WS Fast (<1s!)
+  python -m poltermouse.bench --provider luna-computer --mode full     # gpt-6-luna built-in computer tool WS Fast
+  python -m poltermouse.bench --provider fast-suite --mode full        # compare oracle, luna, terra-fast, luna-computer
+  python -m poltermouse.bench --provider openai --mode full            # legacy HTTP SSE Terra baseline
 
 Keys: OPENAI_API_KEY / ANTHROPIC_API_KEY, or --openai-key-file / --anthropic-key-file.
 """
@@ -39,7 +39,7 @@ from .providers import (
 from .screen import ScreenFeed, active_window_rect, compute_delta, encode_jpeg
 
 ROOT = Path(__file__).resolve().parent.parent
-TASK = ("A window titled 'LiveDesk Arena' is open. Its header says 'Click: <word>'. Click the "
+TASK = ("A window titled 'Poltermouse Arena' is open. Its header says 'Click: <word>'. Click the "
         "button with that word. After each correct click the buttons shuffle and a new word "
         "appears; keep going until the header says 'ALL DONE', then call done. Only "
         "interact with the Arena window. Be as fast as possible.")
@@ -51,7 +51,7 @@ class Arena:
 
     def __init__(self, rounds: int, seed: int):
         self.proc = subprocess.Popen(
-            [sys.executable, "-m", "livedesk.arena", "--rounds", str(rounds), "--seed", str(seed)],
+            [sys.executable, "-m", "poltermouse.arena", "--rounds", str(rounds), "--seed", str(seed)],
             cwd=ROOT, stdout=subprocess.PIPE, text=True)
         self.events: queue.Queue = queue.Queue()
         self.rect = None
@@ -287,7 +287,7 @@ def run_one(provider: str, mode: str, args, feed: ScreenFeed) -> dict:
         time.sleep(0.35)
         if args.focus_window:
             # Ensure the test window is actually the focused X11 window before cropping to it.
-            subprocess.run(["xdotool", "search", "--name", "LiveDesk Arena", "windowactivate"],
+            subprocess.run(["xdotool", "search", "--name", "Poltermouse Arena", "windowactivate"],
                            capture_output=True, timeout=1)
             time.sleep(0.1)
         feed.wait_settled(time.perf_counter() - 1, quiet_ms=100, timeout_s=1.5)

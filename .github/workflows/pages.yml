@@ -1,4 +1,4 @@
-name: LiveDesk Pages
+name: Poltermouse Pages
 on:
   push:
     branches: [main]
