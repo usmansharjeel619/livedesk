@@ -12,6 +12,7 @@
 
 <h3>
 <a href="#-quick-start">Quick start</a> ·
+<a href="#-see-it-work">Demo</a> ·
 <a href="#-benchmarks">Benchmarks</a> ·
 <a href="#-livedesk-vs-openai-skydive">vs. Skydive</a> ·
 <a href="#-usage">Usage</a> ·
@@ -36,6 +37,12 @@ and Codex subscriptions you already have.
   │
   ● done     report written in the document                  9.2 s in total
 ```
+
+<p align="center">
+  <img src="docs/assets/demo/paint-help.png" alt="LiveDesk teaching JS Paint: it circles the Rectangle tool, draws an arrow across the canvas and circles the color palette, with numbered steps" width="100%">
+  <br>
+  <sub><i>"I'm new to this paint app. Show me how to draw a rectangle and change the color." Answered on screen in 4.0 s.</i></sub>
+</p>
 
 <br>
 
@@ -139,11 +146,12 @@ Press `Ctrl+Shift+Space` and type your first request.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/speed-dark.svg">
-  <img alt="Time for LiveDesk to finish real desktop tasks: exact command under 0.01 s, Wikipedia lookup 2.8 s, tile windows and draw 3.8 s, shopping checkout 8.2 s, setup wizard 8.5 s, Docs research report 9.2 s, multi-app calculation 9.7 s, dense order form 13.6 s" src="docs/assets/speed-light.svg" width="100%">
+  <img alt="Time for LiveDesk to finish real tasks in real apps: insert-table how-to 1.4 s, fix a bullet 2.4 s, draw a house 3.5 s, rectangle how-to 4.0 s, delete-it follow-up 4.9 s, meeting note 5.0 s, calculator 6.5 s, spreadsheet with SUM 11.9 s" src="docs/assets/speed-light.svg" width="100%">
 </picture>
 
 | Suite | Result |
 |---|---|
+| Real apps: LibreOffice Writer and Calc, JS Paint, Calculator, Wikipedia | **8 / 9 passed**, 1 partial, 1.4–11.9 s |
 | Real-desktop suite: forms, wizards, checkout, multi-app work | **10 / 10 passed** in 75 s |
 | Real apps: Calculator, text editor, Chrome | **4 / 4 passed and verified** |
 | Docs research report | **3 / 3 correct**, 9.2 s median |
@@ -171,21 +179,56 @@ Method and raw data: [performance report](docs/performance.md) and [`results/`](
 
 | Speed | **LiveDesk** | **OpenAI Skydive** |
 |---|---|---|
-| Time per task | **2.8–13.6 s** on the LiveDesk suites | About 2 min per OSWorld 2.1 task |
+| Time per task | **1.4–13.6 s** on real apps and the LiveDesk suites | About 2 min per OSWorld 2.1 task |
 | Screen to first action | **0.7–0.9 s** (Claude Code `sonnet`) | 17× faster than ChatGPT computer use |
 | Exact commands | **3–4 ms** | — |
 
 <sub>Skydive figures from OpenAI's <a href="https://openai.com/index/meet-skydive/">announcement</a>.</sub>
 
-## 💡 What you can ask
+## 🎬 See it work
 
-- *"Open the Google doc, search the latest AI news in a new tab, and write a report in the doc."*
-- *"Fill in this order form and submit it."*
-- *"Add these two items to the cart, apply the coupon and place the order."*
-- *"Calculate the total, copy it and save it to a file."*
-- *"Put these two windows side by side and circle the = key."*
-- *"Open Alan Turing's Wikipedia page and tell me his birth date."*
-- *"Next tab."* · *"Page down."* · *"Zoom in."*
+Real requests typed into LiveDesk's command bar, in real apps. Each screenshot is the screen right after it finished.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/assets/demo/writer-help.png" alt="LibreOffice Writer with the Table menu circled and the note: Click Table, then Insert Table... (Ctrl+F12)"><br>
+<b>"How do I insert a table in this app? Show me where to click."</b><br>
+Circles the <b>Table</b> menu and writes the steps on screen. <b>1.4 s</b>
+</td>
+<td width="50%" valign="top">
+<img src="docs/assets/demo/paint-draw.png" alt="JS Paint canvas with a house drawn: square body, triangle roof and a door"><br>
+<b>"Draw a simple house in this paint app."</b><br>
+Picks the rectangle and line tools and draws it. <b>3.5 s</b>
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="docs/assets/demo/calc-table.png" alt="LibreOffice Calc with Fruit and Price columns for Apple, Banana, Orange and Grape and a Total row using =SUM(B2:B5)"><br>
+<b>"Make a table of 4 fruits with prices and a SUM total."</b><br>
+Fills the data and writes <code>=SUM(B2:B5)</code>. <b>11.9 s</b>
+</td>
+<td valign="top">
+<img src="docs/assets/demo/writer-note.png" alt="LibreOffice Writer with a bold Team sync title and three bullet points"><br>
+<b>"Write a meeting note: a bold title and three bullet points."</b><br>
+Types and formats it. <b>5.0 s</b>
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="docs/assets/demo/followup-1.png" alt="Writer with the second bullet changed to Marketing materials not ready yet"><br>
+<b>"The second bullet point is wrong, marketing is not ready yet."</b><br>
+Rewrites that bullet. <b>2.4 s</b>
+</td>
+<td valign="top">
+<img src="docs/assets/demo/followup-2.png" alt="Writer with the second bullet removed"><br>
+<b>"delete it"</b><br>
+Remembers the last request and deletes that bullet. <b>4.9 s</b>
+</td>
+</tr>
+</table>
+
+All runs, with requests, checks and screenshots: [`results/realworld-20261221.json`](results/realworld-20261221.json).
 
 ## 🎮 Usage
 

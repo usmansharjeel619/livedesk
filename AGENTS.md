@@ -107,7 +107,7 @@ Done on the owner's Linux PC at `/mnt/4TB_Storage/livedesk` after comparing with
 - A "open Docs, search in a new tab, write a report" request opens both pages locally (Full mode only).
 - A request typed in the dock now acts on the application behind it. Before, the dock was still the active
   window and the first model round saw only the dock.
-- Tests: 109 of 109 pass on Linux. `tests/research_bench.py` runs that request end to end on a throwaway Xvfb
+- Tests: 112 of 112 pass on Linux. Real-app runs (Writer, Calc, JS Paint, Calculator, Wikipedia) on an isolated display: `results/realworld-20261221.json`, 8 of 9 passed. `tests/research_bench.py` runs that request end to end on a throwaway Xvfb
   display: median 13.2 s with Codex `gpt-6-luna`, 9.2 s with Claude Code `sonnet`, 3 of 3 correct each.
 - The app was started on a throwaway Xvfb display (xfwm4 with compositing, a copy of the settings) and a request
   was typed in its dock: 5.0 s with Codex and 3.8 s with Claude Code for a two-action task.
