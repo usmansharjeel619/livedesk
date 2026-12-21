@@ -279,20 +279,83 @@ class Executor:
     allow_keys: bool = False
     safety: SafetyMonitor | None = None
     on_action: Callable[[dict, tuple[int, int] | None], None] | None = None
+    screen_origin: tuple[int, int] = (0, 0)
     log: list = field(default_factory=list)
     _x11: _X11Input | None = field(default=None, init=False, repr=False)
+    _state_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
+    _held_buttons: set[int] = field(default_factory=set, init=False, repr=False)
+    _held_keycodes: set[int] = field(default_factory=set, init=False, repr=False)
 
     def __post_init__(self):
         self._x11 = _X11Input()
 
+    def _button_event(self, btn: int, down: bool) -> None:
+        assert self._x11 is not None
+        if down:
+            with self._state_lock:
+                self._held_buttons.add(int(btn))
+            self._x11.button(btn, True)
+        else:
+            try:
+                self._x11.button(btn, False)
+            finally:
+                with self._state_lock:
+                    self._held_buttons.discard(int(btn))
+
+    def _key_event(self, kc: int, down: bool) -> None:
+        if not kc:
+            return
+        assert self._x11 is not None
+        if down:
+            with self._state_lock:
+                self._held_keycodes.add(int(kc))
+            self._x11.key_event(kc, True)
+        else:
+            try:
+                self._x11.key_event(kc, False)
+            finally:
+                with self._state_lock:
+                    self._held_keycodes.discard(int(kc))
+
+    def release_all(self) -> None:
+        """Guarantee release of held mouse buttons, tracked keycodes, and stuck modifiers."""
+        if not self._x11:
+            return
+        with self._state_lock:
+            buttons = list(self._held_buttons)
+            keycodes = list(self._held_keycodes)
+            self._held_buttons.clear()
+            self._held_keycodes.clear()
+        for btn in buttons:
+            try:
+                self._x11.button(btn, False)
+            except Exception:
+                pass
+        released: set[int] = set()
+        for kc in keycodes:
+            released.add(kc)
+            try:
+                self._x11.key_event(kc, False)
+            except Exception:
+                pass
+        for name in ("Control_L", "Control_R", "Alt_L", "Alt_R", "Shift_L", "Shift_R", "Super_L", "Super_R"):
+            try:
+                kc = self._x11.keycode(name)
+                if kc and kc not in released and self._x11.key_down_now(kc):
+                    self._x11.key_event(kc, False)
+            except Exception:
+                pass
+
     def close(self) -> None:
+        self.release_all()
         if self._x11:
             self._x11.close()
             self._x11 = None
 
     # ---- helpers ---------------------------------------------------------
     def _xy(self, x, y) -> tuple[int, int]:
-        sx, sy = round(float(x) * self.scale), round(float(y) * self.scale)
+        ox, oy = self.screen_origin
+        sx, sy = ox + round(float(x) * self.scale), oy + round(float(y) * self.scale)
         if self.fence:
             fx, fy, fw, fh = self.fence
             if not (fx <= sx < fx + fw and fy <= sy < fy + fh):
@@ -309,8 +372,9 @@ class Executor:
         return self._x11.pointer_pos()
 
     def cursor_model(self) -> tuple[int, int]:
+        ox, oy = self.screen_origin
         x, y = self.cursor_screen()
-        return round(x / self.scale), round(y / self.scale)
+        return round((x - ox) / self.scale), round((y - oy) / self.scale)
 
     def _resolve_keycodes(self, keys) -> list[int]:
         assert self._x11 is not None
@@ -368,13 +432,18 @@ class Executor:
         screen_xy: tuple[int, int] | None = None
 
         def with_mods(fn):
-            for kc in mod_codes:
-                self._x11.key_event(kc, True)
+            pressed: list[int] = []
             try:
+                for kc in mod_codes:
+                    self._key_event(kc, True)
+                    pressed.append(kc)
                 fn()
             finally:
-                for kc in reversed(mod_codes):
-                    self._x11.key_event(kc, False)
+                for kc in reversed(pressed):
+                    try:
+                        self._key_event(kc, False)
+                    except Exception:
+                        pass
 
         def with_motion(xy: tuple[int, int], fn):
             if self.safety:
@@ -400,21 +469,29 @@ class Executor:
         elif kind == "drag":
             pts = [self._xy(px, py) for px, py in a["path"]]
             screen_xy = pts[-1]
+            b = BUTTONS.get(str(a.get("button", "left") or "left").lower(), 1)
 
             def do_drag():
                 self._x11.move(*pts[0])
-                self._x11.button(1, True)
-                time.sleep(0.01)
-                for px, py in pts[1:]:
-                    self._x11.move(px, py)
-                    time.sleep(0.008)
-                self._x11.button(1, False)
+                self._button_event(b, True)
+                try:
+                    time.sleep(0.01)
+                    for px, py in pts[1:]:
+                        if self.safety:
+                            self.safety.check()
+                        self._x11.move(px, py)
+                        time.sleep(0.008)
+                finally:
+                    try:
+                        self._button_event(b, False)
+                    except Exception:
+                        pass
 
             with_motion(pts[-1], lambda: with_mods(do_drag))
         elif kind == "mouse_down":
-            self._x11.button(1, True)
+            self._button_event(1, True)
         elif kind == "mouse_up":
-            self._x11.button(1, False)
+            self._button_event(1, False)
         elif kind == "scroll":
             if a.get("x") is not None and a.get("y") is not None:
                 x, y = self._xy(a["x"], a["y"])
@@ -450,15 +527,32 @@ class Executor:
         elif kind == "key":
             self._keys_ok()
             codes = self._resolve_keycodes(a.get("keys", a.get("text", [])))
-            for _ in range(int(a.get("repeat", 1))):
-                for kc in codes:
-                    self._x11.key_event(kc, True)
-                time.sleep(0.005)
-                for kc in reversed(codes):
-                    self._x11.key_event(kc, False)
+            for _ in range(max(1, int(a.get("repeat", 1)))):
+                if self.safety:
+                    self.safety.check()
+                pressed: list[int] = []
+                try:
+                    for kc in codes:
+                        self._key_event(kc, True)
+                        pressed.append(kc)
+                    time.sleep(0.005)
+                finally:
+                    for kc in reversed(pressed):
+                        try:
+                            self._key_event(kc, False)
+                        except Exception:
+                            pass
                 time.sleep(0.005)
         elif kind == "wait":
-            time.sleep(min(float(a.get("seconds", 0.5)), 3.0))
+            remaining = max(0.0, min(float(a.get("seconds", 0.5)), 3.0))
+            while remaining > 0.0:
+                if self.safety:
+                    self.safety.check()
+                chunk = min(0.03, remaining)
+                time.sleep(chunk)
+                remaining -= chunk
+            if self.safety:
+                self.safety.check()
         elif kind in ("screenshot", "zoom", "cursor_position", "done"):
             pass
         else:

@@ -13,6 +13,7 @@ import os
 import sys
 from pathlib import Path
 
+from . import safety_policy
 from .config import PROVIDER_IDS, LiveDeskConfig
 from .skydive import SkydiveEngine, StepLog
 
@@ -21,9 +22,9 @@ def load_key(path: str | None) -> str:
     return LiveDeskConfig.load().resolve_api_key(path)
 
 
-def print_step(s: StepLog) -> None:
+def print_step(s: StepLog, secrets: list[str] | None = None) -> None:
     short_m = s.model
-    acts = " -> ".join(s.actions)
+    acts = " -> ".join(safety_policy.redact_secrets(a, secrets) for a in s.actions)
     print(
         f"  s{s.step:2d}  {s.total_ms:5.0f} ms "
         f"(fa {s.first_action_ms:4.0f} | model {s.model_ms:4.0f} | exec {s.exec_ms:4.0f} | settle {s.settle_ms:3.0f} | enc {s.encode_ms:2.0f})  "
@@ -50,6 +51,11 @@ def main() -> None:
     ap.add_argument("--no-overlay", action="store_true", help="Disable click-through HUD & ripples")
     ap.add_argument("--no-safety", action="store_true", help="Disable mouse-move / double-Esc kill switch")
     ap.add_argument("--no-confirm", action="store_true", help="Skip confirmation prompt on risky actions")
+    mode_grp = ap.add_mutually_exclusive_group()
+    mode_grp.add_argument("--pure-mk", dest="pure_mk", action="store_true", default=None,
+                          help="Force Pure Mouse & Keyboard mode (disable DOM/shell/shortcut tools)")
+    mode_grp.add_argument("--allow-shortcuts", dest="pure_mk", action="store_false",
+                          help="Allow shortcut/DOM/OCR tools alongside mouse & keyboard")
     ap.add_argument("--close-spawned", action="store_true", help="Close newly launched windows when exiting")
     ap.add_argument("--openai-key-file", help="Path to file containing OpenAI API key")
     args = ap.parse_args()
@@ -58,6 +64,11 @@ def main() -> None:
     key = load_key(args.openai_key_file)
     if args.provider == "openai_api" and not key:
         sys.exit("Set OPENAI_API_KEY, pass --openai-key-file, or use --provider codex_sub|claude_code|gemini_sub")
+
+    secrets = cfg.configured_secrets()
+    if key and key not in secrets:
+        secrets.append(key)
+    pure_mk = cfg.pure_mouse_keyboard if args.pure_mk is None else args.pure_mk
 
     engine = SkydiveEngine(
         key=key,
@@ -74,14 +85,16 @@ def main() -> None:
         use_safety=not args.no_safety,
         confirm_risky=not args.no_confirm,
         auto_focus_window=not args.no_focus_window,
-        on_step=print_step,
+        on_step=lambda s: print_step(s, secrets),
         token_budget=cfg.token_budget if args.token_budget is None else max(0, args.token_budget),
+        pure_mouse_keyboard=pure_mk,
+        enable_overlay_tools=cfg.enable_overlay_tools,
     )
 
     engine.warmup()
     print(
         f"LiveDesk Skydive ready: {engine.feed.screen_w}x{engine.feed.screen_h} ({engine.feed.backend}), "
-        f"brain={args.brain}, tier={args.tier}, auto_window={not args.no_focus_window}"
+        f"brain={args.brain}, tier={args.tier}, pure_mk={pure_mk}, auto_window={not args.no_focus_window}"
     )
     if engine.safety:
         print("Safety kill switch ON: move your mouse or press Esc twice to stop immediately.")
@@ -90,9 +103,10 @@ def main() -> None:
         if args.task:
             rep = engine.run_task(args.task, max_steps=args.max_steps)
             status = "DONE" if rep.completed else ("ABORTED" if rep.aborted else "INCOMPLETE")
+            safe_summary = safety_policy.redact_secrets(rep.summary, secrets)
             print(
                 f"\n[{status}] {rep.total_s:.2f}s | {len(rep.steps)} steps | "
-                f"{rep.total_in_tokens} in / {rep.total_out_tokens} out tok\n  Summary: {rep.summary}"
+                f"{rep.total_in_tokens} in / {rep.total_out_tokens} out tok\n  Summary: {safe_summary}"
             )
         else:
             print("Interactive mode (WebSocket stays warm). Type a command or 'quit'.")
@@ -106,7 +120,8 @@ def main() -> None:
                     break
                 rep = engine.run_task(cmd, max_steps=args.max_steps)
                 status = "DONE" if rep.completed else ("ABORTED" if rep.aborted else "INCOMPLETE")
-                print(f"[{status}] {rep.total_s:.2f}s ({len(rep.steps)} steps) — {rep.summary}")
+                safe_summary = safety_policy.redact_secrets(rep.summary, secrets)
+                print(f"[{status}] {rep.total_s:.2f}s ({len(rep.steps)} steps) — {safe_summary}")
     finally:
         engine.close(close_spawned=args.close_spawned)
 

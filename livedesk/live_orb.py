@@ -58,11 +58,18 @@ class LiveOrbWidget(QtWidgets.QWidget):
         self._drag_origin: QtCore.QPoint | None = None
         self._drag_moved = False
         self._custom_pos = False
+        self._monitor_rect: tuple[int, int, int, int] | None = None
         self._t0 = time.perf_counter()
+
+        self._click_timer = QtCore.QTimer(self)
+        self._click_timer.setSingleShot(True)
+        self._click_timer.setInterval(200)
+        self._click_timer.timeout.connect(self.toggle_mute.emit)
 
         flags = (
             QtCore.Qt.FramelessWindowHint
             | QtCore.Qt.WindowStaysOnTopHint
+            | QtCore.Qt.WindowDoesNotAcceptFocus
             | QtCore.Qt.Tool
         )
         self.setWindowFlags(flags)
@@ -88,17 +95,25 @@ class LiveOrbWidget(QtWidgets.QWidget):
             self._label = label[:22]
         else:
             defaults = {
+                "idle": "Ready",
                 "connecting": "Connecting",
                 "listening": "Listening",
                 "speaking": "Speaking",
                 "thinking": "Thinking",
+                "working": "Working",
                 "acting": "Acting",
                 "paused": "Paused",
+                "error": "Error",
                 "muted": "Muted",
                 "stopped": "Stopped",
             }
             self._label = defaults.get(self._state, self._state.title())
-        desired_ms = 22 if self._state in ("speaking", "acting", "thinking", "connecting") else (120 if self._state == "muted" else 38)
+        if self._state in ("speaking", "acting", "working", "thinking", "connecting"):
+            desired_ms = 22
+        elif self._state in ("muted", "paused", "error", "idle"):
+            desired_ms = 120
+        else:
+            desired_ms = 38
         if self._timer.interval() != desired_ms:
             self._timer.setInterval(desired_ms)
         self.update()
@@ -107,17 +122,60 @@ class LiveOrbWidget(QtWidgets.QWidget):
         self._mic_level = max(0.0, min(1.0, float(mic_level)))
         self._spk_level = max(0.0, min(1.0, float(speaker_level)))
 
-    def place_top_center(self) -> None:
+    def place_top_center(self, monitor_rect: tuple[int, int, int, int] | None = None) -> None:
+        if monitor_rect is not None and len(monitor_rect) == 4:
+            self._monitor_rect = (
+                int(monitor_rect[0]),
+                int(monitor_rect[1]),
+                int(monitor_rect[2]),
+                int(monitor_rect[3]),
+            )
         if self._custom_pos:
+            return
+        top_y = 14 if sys.platform == "win32" else 34
+        rect = self._monitor_rect
+        if rect is not None:
+            mx, my, mw, mh = rect
+            # Map physical rect to Qt screen logical coords if a scaled screen matches.
+            best_scr = None
+            best_score = float("inf")
+            best_scaled = False
+            for scr in QtWidgets.QApplication.screens():
+                sg = scr.geometry()
+                dpr = float(scr.devicePixelRatio() or 1.0)
+                raw_score = abs(sg.x() - mx) + abs(sg.y() - my) + abs(sg.width() - mw) + abs(sg.height() - mh)
+                scaled_score = (
+                    abs(sg.x() * dpr - mx)
+                    + abs(sg.y() * dpr - my)
+                    + abs(sg.width() * dpr - mw)
+                    + abs(sg.height() * dpr - mh)
+                )
+                if raw_score < best_score:
+                    best_score = raw_score
+                    best_scr = scr
+                    best_scaled = False
+                if scaled_score < best_score:
+                    best_score = scaled_score
+                    best_scr = scr
+                    best_scaled = True
+            if best_scr is not None and best_score <= 16.0:
+                g = best_scr.geometry()
+                self.move(g.x() + (g.width() - self.width()) // 2, g.y() + top_y)
+                return
+            if best_scr is not None and best_scaled:
+                dpr = float(best_scr.devicePixelRatio() or 1.0)
+                rx, ry, rw = int(round(mx / dpr)), int(round(my / dpr)), int(round(mw / dpr))
+                self.move(rx + (rw - self.width()) // 2, ry + top_y)
+                return
+            self.move(mx + (mw - self.width()) // 2, my + top_y)
             return
         sc = QtWidgets.QApplication.primaryScreen()
         if sc:
             g = sc.geometry()
-            top_y = 14 if sys.platform == "win32" else 34
             self.move(g.x() + (g.width() - self.width()) // 2, g.y() + top_y)
 
-    def show_orb(self) -> None:
-        self.place_top_center()
+    def show_orb(self, monitor_rect: tuple[int, int, int, int] | None = None) -> None:
+        self.place_top_center(monitor_rect=monitor_rect)
         self.show()
         self.raise_()
 
@@ -144,10 +202,12 @@ class LiveOrbWidget(QtWidgets.QWidget):
         pulse = 0.5 + 0.5 * math.sin(now * 3.4)
 
         # Pick subtle state ring accent (restrained Apple/Skydive palette)
-        if st == "acting":
+        if st in ("acting", "working"):
             ring_hex = self.theme.status_ok      # crisp emerald while operating desktop
         elif st == "paused":
-            ring_hex = self.theme.status_warn    # warm amber when paused for speech
+            ring_hex = self.theme.status_warn    # steady amber ring when paused
+        elif st == "error":
+            ring_hex = "#fb7185"                 # crisp coral/red error indicator
         elif st == "stopped":
             ring_hex = self.theme.status_err     # coral flash on stop
         elif st == "speaking":
@@ -176,22 +236,30 @@ class LiveOrbWidget(QtWidgets.QWidget):
                 p.setPen(QtGui.QPen(_qcolor("#ffffff", alpha), 1.6))
                 p.setBrush(QtCore.Qt.NoBrush)
                 p.drawEllipse(QtCore.QPointF(cx, cy), rad, rad)
-        elif st == "acting":
+        elif st in ("acting", "working"):
             wave = (now * 1.35) % 1.0
             rad = R + 3.0 + 13.0 * wave
             p.setPen(QtGui.QPen(_qcolor(ring_hex, int((1.0 - wave) * 145)), 1.8))
             p.setBrush(QtCore.Qt.NoBrush)
             p.drawEllipse(QtCore.QPointF(cx, cy), rad, rad)
         elif st == "paused":
-            rad = R + 5.0 + 3.5 * pulse
-            p.setPen(QtGui.QPen(_qcolor(ring_hex, int(85 + 75 * pulse)), 1.8))
+            # Steady amber halo ring
+            rad = R + 5.5
+            p.setPen(QtGui.QPen(_qcolor(ring_hex, 155), 2.0))
+            p.setBrush(QtCore.Qt.NoBrush)
+            p.drawEllipse(QtCore.QPointF(cx, cy), rad, rad)
+        elif st == "error":
+            # Crisp steady coral/red halo ring
+            rad = R + 5.5
+            p.setPen(QtGui.QPen(_qcolor(ring_hex, 195), 2.0))
             p.setBrush(QtCore.Qt.NoBrush)
             p.drawEllipse(QtCore.QPointF(cx, cy), rad, rad)
 
         # Soft diffused radial glow behind sphere
-        aura_r = R + 12.0 + (4.0 * lvl if st in ("listening", "speaking") else 2.5 * pulse)
+        aura_r = R + 12.0 + (4.0 * lvl if st in ("listening", "speaking") else (3.0 if st in ("paused", "error") else 2.5 * pulse))
+        aura_alpha = 78 if st == "error" else (70 if st == "paused" else (58 if st != "muted" else 18))
         g_aura = QtGui.QRadialGradient(cx, cy, aura_r)
-        g_aura.setColorAt(0.55, _qcolor(ring_hex, 58 if st != "muted" else 18))
+        g_aura.setColorAt(0.55, _qcolor(ring_hex, aura_alpha))
         g_aura.setColorAt(1.0, _qcolor(ring_hex, 0))
         p.setPen(QtCore.Qt.NoPen)
         p.setBrush(g_aura)
@@ -208,10 +276,18 @@ class LiveOrbWidget(QtWidgets.QWidget):
             g_sph.setColorAt(0.0, QtGui.QColor("#36363e"))
             g_sph.setColorAt(0.65, QtGui.QColor("#18181c"))
             g_sph.setColorAt(1.0, QtGui.QColor("#0d0d10"))
-        elif st == "acting":
+        elif st in ("acting", "working"):
             g_sph.setColorAt(0.0, QtGui.QColor("#1d2c26"))
             g_sph.setColorAt(0.65, QtGui.QColor("#111715"))
             g_sph.setColorAt(1.0, QtGui.QColor("#0a0d0c"))
+        elif st == "paused":
+            g_sph.setColorAt(0.0, QtGui.QColor("#332919"))
+            g_sph.setColorAt(0.65, QtGui.QColor("#1a1611"))
+            g_sph.setColorAt(1.0, QtGui.QColor("#0e0c0a"))
+        elif st == "error":
+            g_sph.setColorAt(0.0, QtGui.QColor("#381d23"))
+            g_sph.setColorAt(0.65, QtGui.QColor("#1d1114"))
+            g_sph.setColorAt(1.0, QtGui.QColor("#0f090b"))
         elif st == "muted":
             g_sph.setColorAt(0.0, QtGui.QColor("#242428"))
             g_sph.setColorAt(1.0, QtGui.QColor("#121215"))
@@ -294,7 +370,7 @@ class LiveOrbWidget(QtWidgets.QWidget):
             p.setPen(QtGui.QPen(_qcolor("#a1a1aa", 190), 1.5, QtCore.Qt.SolidLine, QtCore.Qt.RoundCap))
             p.drawArc(arc_r2, int((-now * 280) % 360) * 16, 95 * 16)
 
-        elif st == "acting":
+        elif st in ("acting", "working"):
             # Crisp sculpted pointer glyph + precision orbiting spark dot
             s_off = math.sin(now * 6.0) * 1.4
             px0, py0 = cx - 6.5 + s_off * 0.4, cy - 9.5 + s_off * 0.4
@@ -322,6 +398,19 @@ class LiveOrbWidget(QtWidgets.QWidget):
             p.setBrush(_qcolor(ring_hex, 245))
             p.drawRoundedRect(QtCore.QRectF(cx - 7.5, cy - 9.0, 4.8, 18.0), 2.4, 2.4)
             p.drawRoundedRect(QtCore.QRectF(cx + 2.7, cy - 9.0, 4.8, 18.0), 2.4, 2.4)
+
+        elif st == "error":
+            # Crisp exclamation indicator
+            p.setPen(QtCore.Qt.NoPen)
+            p.setBrush(_qcolor(ring_hex, 250))
+            p.drawRoundedRect(QtCore.QRectF(cx - 2.3, cy - 11.0, 4.6, 13.5), 2.3, 2.3)
+            p.drawEllipse(QtCore.QPointF(cx, cy + 8.0), 2.6, 2.6)
+
+        elif st == "idle":
+            # Calm steady center dot
+            p.setPen(QtCore.Qt.NoPen)
+            p.setBrush(_qcolor(ring_hex, 215))
+            p.drawEllipse(QtCore.QPointF(cx, cy), 5.0, 5.0)
 
         elif st == "muted":
             # Minimal muted-mic icon
@@ -391,6 +480,7 @@ class LiveOrbWidget(QtWidgets.QWidget):
             self._drag_origin = ev.globalPos() - self.frameGeometry().topLeft()
             self._drag_moved = False
         elif ev.button() == QtCore.Qt.RightButton:
+            self._click_timer.stop()
             self._show_menu(ev.globalPos())
 
     def mouseMoveEvent(self, ev) -> None:
@@ -406,10 +496,12 @@ class LiveOrbWidget(QtWidgets.QWidget):
             moved = self._drag_moved
             self._drag_origin = None
             if not moved:
-                self.toggle_mute.emit()
+                self._click_timer.start()
 
     def mouseDoubleClickEvent(self, ev) -> None:
         if ev.button() == QtCore.Qt.LeftButton:
+            self._click_timer.stop()
+            self._drag_origin = None
             self.open_studio.emit()
 
     def _show_menu(self, gpos: QtCore.QPoint) -> None:

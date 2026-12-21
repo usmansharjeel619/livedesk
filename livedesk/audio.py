@@ -12,6 +12,7 @@ import queue
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from typing import Callable
@@ -22,7 +23,7 @@ import numpy as np
 def list_input_devices() -> list[tuple[str, str, int, bool]]:
     """Return available real microphones: [(device_id, label, volume_pct, muted), ...]."""
     out: list[tuple[str, str, int, bool]] = []
-    if shutil.which("pactl"):
+    if sys.platform != "win32" and shutil.which("pactl"):
         try:
             res = subprocess.run(["pactl", "list", "sources"], capture_output=True, text=True, timeout=2.0)
             if res.returncode == 0:
@@ -68,8 +69,69 @@ def list_input_devices() -> list[tuple[str, str, int, bool]]:
     return out
 
 
-def check_mic_health(device_id: str = "") -> str:
-    """Return a concise warning string if the active/selected mic is muted or low volume, else ''."""
+def check_mic_health(device_id: str = "") -> dict | str:
+    """Check active/selected microphone health.
+
+    On Windows returns a dict using `sounddevice` (never calls Linux-only `pactl`):
+      {"ok": bool, "device": str, "device_id": str, "warning": str, "backend": str, "sample_rate": int}
+    On Linux returns a concise warning string (or '' if healthy) via `pactl`.
+    """
+    if sys.platform == "win32":
+        result: dict = {
+            "ok": False,
+            "device": "",
+            "device_id": (device_id or "").strip(),
+            "warning": "",
+            "backend": "sounddevice",
+            "sample_rate": 0,
+        }
+        if not _has_sounddevice():
+            result["warning"] = "sounddevice is not available; microphone check skipped."
+            return result
+        try:
+            import sounddevice as sd
+
+            target = (device_id or "").strip()
+            dev_info = None
+            if target:
+                if target.isdigit():
+                    idx = int(target)
+                    dev_info = sd.query_devices(idx, kind="input")
+                    result["device_id"] = str(idx)
+                else:
+                    for idx, dev in enumerate(sd.query_devices()):
+                        if int(dev.get("max_input_channels", 0)) > 0 and target.lower() in str(dev.get("name", "")).lower():
+                            dev_info = dev
+                            result["device_id"] = str(idx)
+                            break
+            else:
+                default_in = None
+                try:
+                    pair = sd.default.device
+                    try:
+                        default_in = pair[0]
+                    except (TypeError, IndexError):
+                        default_in = pair
+                except Exception:
+                    default_in = None
+                if default_in is not None and int(default_in) >= 0:
+                    dev_info = sd.query_devices(int(default_in), kind="input")
+                    result["device_id"] = str(int(default_in))
+                else:
+                    dev_info = sd.query_devices(kind="input")
+
+            if not dev_info or int(dev_info.get("max_input_channels", 0)) <= 0:
+                result["warning"] = "No microphone input device detected."
+                return result
+
+            result["ok"] = True
+            result["device"] = str(dev_info.get("name", ""))
+            result["sample_rate"] = int(round(float(dev_info.get("default_samplerate", 0) or 0)))
+            return result
+        except Exception as exc:
+            result["warning"] = f"Microphone check failed: {exc}"
+            return result
+
     if not shutil.which("pactl"):
         return ""
     try:
@@ -115,6 +177,8 @@ class AudioIO:
         self._play_q: queue.Queue[bytes | None] = queue.Queue(maxsize=250)
         self._threads: list[threading.Thread] = []
         self._procs: list[subprocess.Popen] = []
+        self._proc_lock = threading.Lock()
+        self._out_lock = threading.Lock()
         self._sd_in = None
         self._sd_out = None
         self._on_mic: Callable[[bytes], None] | None = None
@@ -259,8 +323,10 @@ class AudioIO:
             if chunk is None:
                 break
             try:
-                if self._sd_out:
-                    self._sd_out.write(chunk)
+                with self._out_lock:
+                    sd_out = self._sd_out
+                    if sd_out is not None and not self._stop.is_set():
+                        sd_out.write(chunk)
             except Exception:
                 pass
 
@@ -269,7 +335,8 @@ class AudioIO:
             proc = None
             try:
                 proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-                self._procs.append(proc)
+                with self._proc_lock:
+                    self._procs.append(proc)
                 assert proc.stdout is not None
                 buf = bytearray()
                 while not self._stop.is_set():
@@ -288,10 +355,11 @@ class AudioIO:
                 pass
             finally:
                 if proc is not None:
-                    try:
-                        self._procs.remove(proc)
-                    except ValueError:
-                        pass
+                    with self._proc_lock:
+                        try:
+                            self._procs.remove(proc)
+                        except ValueError:
+                            pass
                     if proc.poll() is None:
                         try:
                             proc.terminate()
@@ -305,7 +373,8 @@ class AudioIO:
             proc = None
             try:
                 proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
-                self._procs.append(proc)
+                with self._proc_lock:
+                    self._procs.append(proc)
                 assert proc.stdin is not None
                 while not self._stop.is_set():
                     try:
@@ -325,10 +394,11 @@ class AudioIO:
                 pass
             finally:
                 if proc is not None:
-                    try:
-                        self._procs.remove(proc)
-                    except ValueError:
-                        pass
+                    with self._proc_lock:
+                        try:
+                            self._procs.remove(proc)
+                        except ValueError:
+                            pass
                     if proc.poll() is None:
                         try:
                             proc.terminate()
@@ -344,15 +414,27 @@ class AudioIO:
             self._play_q.put_nowait(None)
         except Exception:
             pass
-        for s in (self._sd_in, self._sd_out):
-            if s is not None:
+        sd_in = self._sd_in
+        self._sd_in = None
+        if sd_in is not None:
+            try:
+                sd_in.stop()
+                sd_in.close()
+            except Exception:
+                pass
+        with self._out_lock:
+            sd_out = self._sd_out
+            self._sd_out = None
+            if sd_out is not None:
                 try:
-                    s.stop()
-                    s.close()
+                    sd_out.stop()
+                    sd_out.close()
                 except Exception:
                     pass
-        self._sd_in = self._sd_out = None
-        for p in self._procs:
+        with self._proc_lock:
+            procs = list(self._procs)
+            self._procs.clear()
+        for p in procs:
             if p.poll() is None:
                 try:
                     p.terminate()
@@ -362,7 +444,6 @@ class AudioIO:
                         p.kill()
                     except Exception:
                         pass
-        self._procs.clear()
         for t in self._threads:
             t.join(timeout=0.8)
         self._threads.clear()

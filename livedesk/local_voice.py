@@ -14,6 +14,7 @@ import queue
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from typing import Callable
@@ -27,6 +28,19 @@ SAMPLE_RATE = 24000
 _log = logging.getLogger("livedesk.live")
 
 _STOP_RE = re.compile(r"^\s*(?:stop|cancel|abort|halt|never\s*mind|stop\s+it|stop\s+now)\s*[.!?]*\s*$", re.I)
+_PAUSE_RE = re.compile(
+    r"^\s*(?:pause|hold\s+on|wait\s+a\s+(?:second|sec|moment)|hang\s+on|pause\s+(?:task|it))\s*[.!?]*\s*$",
+    re.I,
+)
+_RESUME_RE = re.compile(
+    r"^\s*(?:resume|continue|keep\s+going|go\s+ahead|carry\s+on|unpause|resume\s+task)\s*[.!?]*\s*$",
+    re.I,
+)
+_END_SESSION_RE = re.compile(
+    r"^\s*(?:end\s+(?:the\s+)?session|disconnect(?:\s+voice)?|stop\s+listening|"
+    r"goodbye\s+livedesk|bye\s+livedesk|close\s+voice|turn\s+off\s+voice)\s*[.!?]*\s*$",
+    re.I,
+)
 _CLEAR_RE = re.compile(r"^\s*clear\s+(?:all\s+)?(?:screen\s+)?(?:drawings?|annotations?|marks?)\s*[.!?]*\s*$", re.I)
 _HALLUCINATIONS = {
     "thank you", "thank you.", "thanks.", "thanks for watching", "thanks for watching.",
@@ -46,6 +60,9 @@ class LocalVoiceSession:
         on_run_task: Callable[[str], str],
         on_steer_task: Callable[[str], str] | None = None,
         on_stop_task: Callable[[], str] | None = None,
+        on_pause_task: Callable[[], str | None] | None = None,
+        on_resume_task: Callable[[], str | None] | None = None,
+        on_end_session: Callable[[], None] | None = None,
         on_clear_drawings: Callable[[], str] | None = None,
         on_status: Callable[[str], None] | None = None,
         on_transcript: Callable[[str, str], None] | None = None,
@@ -53,12 +70,16 @@ class LocalVoiceSession:
         on_disconnected: Callable[[str], None] | None = None,
         is_task_busy: Callable[[], bool] | None = None,
         speak_replies: bool = True,
+        provider_label: str = "Local Voice",
     ):
         self.whisper_model_name = whisper_model or "base.en"
         self.input_device = input_device or ""
         self.on_run_task = on_run_task
         self.on_steer_task = on_steer_task
         self.on_stop_task = on_stop_task
+        self.on_pause_task = on_pause_task
+        self.on_resume_task = on_resume_task
+        self.on_end_session = on_end_session
         self.on_clear_drawings = on_clear_drawings
         self.on_status = on_status or (lambda _m: None)
         self.on_transcript = on_transcript or (lambda _s, _t: None)
@@ -66,14 +87,20 @@ class LocalVoiceSession:
         self.on_disconnected = on_disconnected or (lambda _r: None)
         self._is_task_busy = is_task_busy or (lambda: False)
         self.speak_replies = bool(speak_replies)
+        self.provider_label = (provider_label or "Local Voice").strip() or "Local Voice"
 
         self.audio = AudioIO(sample_rate=SAMPLE_RATE, input_device=self.input_device)
         self._mic_q: queue.Queue[bytes] = queue.Queue(maxsize=200)
+        self._dispatch_q: queue.Queue[str | None] = queue.Queue()
+        self._dispatch_lock = threading.Lock()
+        self._dispatch_thread: threading.Thread | None = None
+        self._tts_thread: threading.Thread | None = None
         self._stop_evt = threading.Event()
         self._thread: threading.Thread | None = None
         self._whisper = None
         self._tts_proc: subprocess.Popen | None = None
         self._tts_lock = threading.Lock()
+        self._tts_interrupted = False
         self._tts_end_t = 0.0
 
         self.connected = False
@@ -139,40 +166,95 @@ class LocalVoiceSession:
         self.muted = bool(muted)
         self.audio.set_muted(self.muted)
 
+    def _ensure_dispatch_worker(self) -> None:
+        with self._dispatch_lock:
+            if self._dispatch_thread is not None and self._dispatch_thread.is_alive():
+                return
+            self._dispatch_thread = threading.Thread(
+                target=self._dispatch_worker,
+                name="livedesk-local-dispatch",
+                daemon=True,
+            )
+            self._dispatch_thread.start()
+
+    def _enqueue_dispatch(self, text: str) -> None:
+        if self._stop_evt.is_set() or not text:
+            return
+        self._ensure_dispatch_worker()
+        self._dispatch_q.put(text)
+
+    def _dispatch_worker(self) -> None:
+        while not self._stop_evt.is_set():
+            try:
+                txt = self._dispatch_q.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            if txt is None or self._stop_evt.is_set():
+                break
+            self._dispatch_utterance(txt)
+
+    def _speak_async(self, text: str) -> None:
+        if not self.speak_replies or self._stop_evt.is_set() or not text:
+            return
+        t = threading.Thread(target=self._speak, args=(text,), name="livedesk-local-tts", daemon=True)
+        self._tts_thread = t
+        t.start()
+
     def send_text(self, text: str) -> None:
         txt = (text or "").strip()
         if txt:
-            threading.Thread(target=self._dispatch_utterance, args=(txt,), daemon=True).start()
+            self._enqueue_dispatch(txt)
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
             return
         self._stop_evt.clear()
+        self._ensure_dispatch_worker()
         self._thread = threading.Thread(target=self._run, name="livedesk-local-voice", daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
+        if self._stop_evt.is_set() and not self.connected:
+            return
         self._stop_evt.set()
+        try:
+            busy = bool(self._is_task_busy())
+        except Exception:
+            busy = False
+        if busy and self.on_stop_task:
+            try:
+                self.on_stop_task()
+            except Exception:
+                pass
         self._stop_tts()
+        try:
+            self._dispatch_q.put_nowait(None)
+        except Exception:
+            pass
         try:
             self.audio.stop()
         except Exception:
             pass
-        if self._thread is not None:
-            self._thread.join(timeout=2.0)
-            self._thread = None
+        cur = threading.current_thread()
+        for attr in ("_thread", "_dispatch_thread", "_tts_thread"):
+            t = getattr(self, attr, None)
+            if t is not None and t is not cur:
+                t.join(timeout=2.0)
+                setattr(self, attr, None)
         self.connected = False
         self.reconnecting = False
 
     def _stop_tts(self) -> None:
         with self._tts_lock:
-            if self._tts_proc is not None:
-                try:
-                    self._tts_proc.terminate()
-                except Exception:
-                    pass
-                self._tts_proc = None
+            self._tts_interrupted = True
+            proc = self._tts_proc
+            self._tts_proc = None
             self._tts_end_t = 0.0
+        if proc is not None:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
 
     def _speak(self, text: str) -> None:
         if not self.speak_replies or self._stop_evt.is_set():
@@ -181,8 +263,33 @@ class LocalVoiceSession:
         if not clean:
             return
         self._stop_tts()
+        with self._tts_lock:
+            if self._stop_evt.is_set():
+                return
+            self._tts_interrupted = False
+
         cmd = None
-        if shutil.which("spd-say"):
+        env = None
+        creationflags = 0
+        if sys.platform == "win32":
+            ps_exe = shutil.which("powershell") or shutil.which("pwsh")
+            if ps_exe:
+                cmd = [
+                    ps_exe,
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-Command",
+                    "Add-Type -AssemblyName System.Speech; "
+                    "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                    "$s.Rate = 1; "
+                    "$s.Speak($env:LIVEDESK_TTS_TEXT)",
+                ]
+                env = os.environ.copy()
+                env["LIVEDESK_TTS_TEXT"] = clean
+                creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        elif shutil.which("spd-say"):
             cmd = ["spd-say", "-w", "-r", "12", clean]
         elif shutil.which("espeak-ng"):
             cmd = ["espeak-ng", "-s", "175", clean]
@@ -190,16 +297,43 @@ class LocalVoiceSession:
             cmd = ["espeak", "-s", "175", clean]
         if not cmd:
             return
+
+        proc = None
+        completed_normally = False
         try:
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=env,
+                creationflags=creationflags,
+            )
             with self._tts_lock:
-                self._tts_proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            self._tts_proc.wait(timeout=12.0)
+                if self._tts_interrupted or self._stop_evt.is_set():
+                    try:
+                        proc.terminate()
+                    except Exception:
+                        pass
+                    return
+                self._tts_proc = proc
+            rc = proc.wait(timeout=12.0)
+            completed_normally = rc == 0
+        except subprocess.TimeoutExpired:
+            if proc is not None:
+                try:
+                    proc.terminate()
+                except Exception:
+                    pass
         except Exception:
             pass
         finally:
             with self._tts_lock:
-                self._tts_proc = None
-                self._tts_end_t = time.perf_counter() + 0.35
+                if proc is not None and self._tts_proc is proc:
+                    self._tts_proc = None
+                if completed_normally and not self._tts_interrupted and not self._stop_evt.is_set():
+                    self._tts_end_t = time.perf_counter() + 0.35
+                elif self._tts_interrupted or self._stop_evt.is_set():
+                    self._tts_end_t = 0.0
 
     def _load_whisper(self):
         from faster_whisper import WhisperModel
@@ -251,16 +385,40 @@ class LocalVoiceSession:
     def _dispatch_utterance(self, text: str) -> None:
         self.on_transcript("You", text)
         _log.info("LOCAL_VOICE utterance (%d chars)", len(text))
+        if _END_SESSION_RE.match(text):
+            self._stop_tts()
+            self.on_transcript("LiveDesk", "Ending voice session.")
+            if self.on_end_session:
+                try:
+                    self.on_end_session()
+                except Exception:
+                    pass
+            elif threading.current_thread() is self._dispatch_thread:
+                threading.Thread(target=self.stop, name="livedesk-local-stop", daemon=True).start()
+            else:
+                self.stop()
+            return
         if _STOP_RE.match(text):
             self._stop_tts()
             if self.on_stop_task:
                 res = self.on_stop_task()
                 self.on_transcript("LiveDesk", res or "Stopped.")
             return
+        if _PAUSE_RE.match(text):
+            self._stop_tts()
+            if self.on_pause_task:
+                res = self.on_pause_task()
+                self.on_transcript("LiveDesk", res or "Paused.")
+            return
+        if _RESUME_RE.match(text):
+            if self.on_resume_task:
+                res = self.on_resume_task()
+                self.on_transcript("LiveDesk", res or "Resumed.")
+            return
         if _CLEAR_RE.match(text) and self.on_clear_drawings:
             res = self.on_clear_drawings()
             self.on_transcript("LiveDesk", res)
-            threading.Thread(target=self._speak, args=("Cleared.",), daemon=True).start()
+            self._speak_async("Cleared.")
             return
         if self._is_task_busy() and self.on_steer_task:
             res = self.on_steer_task(text)
@@ -271,11 +429,12 @@ class LocalVoiceSession:
         try:
             summary = self.on_run_task(text)
         except Exception as e:
-            self.on_error(str(e))
+            _log.warning("LOCAL_VOICE task error (%s)", type(e).__name__)
+            self.on_error(f"Local Voice task error ({type(e).__name__})")
             return
         if summary:
             self.on_transcript("LiveDesk", summary)
-            threading.Thread(target=self._speak, args=(summary,), daemon=True).start()
+            self._speak_async(summary)
 
     def _on_mic_chunk(self, chunk: bytes) -> None:
         if self._stop_evt.is_set() or not chunk:
@@ -297,7 +456,7 @@ class LocalVoiceSession:
             self.audio.set_muted(self.muted)
             self.connected = True
             self._connected_at = time.perf_counter()
-            self.on_status("Local Voice Ready ($0 API · Codex Subscription)")
+            self.on_status(f"Local Voice Ready ($0 API · {self.provider_label})")
             _log.info("LOCAL_VOICE connected model=%s", self.whisper_model_name)
 
             # Adaptive VAD over 20 ms PCM16 frames (480 samples @ 24 kHz)
@@ -359,12 +518,10 @@ class LocalVoiceSession:
                         if min_ok:
                             txt = self._transcribe(pcm_out)
                             if txt and not self._stop_evt.is_set():
-                                threading.Thread(
-                                    target=self._dispatch_utterance, args=(txt,), daemon=True
-                                ).start()
+                                self._enqueue_dispatch(txt)
         except Exception as e:
-            _log.exception("LOCAL_VOICE error")
-            self.on_error(f"Local Voice error: {e}")
+            _log.warning("LOCAL_VOICE error (%s)", type(e).__name__)
+            self.on_error(f"Local Voice error ({type(e).__name__})")
         finally:
             self.connected = False
             self.usage["voice_s"] = self.session_seconds

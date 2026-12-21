@@ -14,16 +14,21 @@ from __future__ import annotations
 import base64
 import json
 import os
+import queue
 import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import httpx
+
+from .safety_policy import redact_secrets
+from .tools import build_json_tool_spec, build_mk_system_prompt
 
 
 @dataclass
@@ -56,42 +61,46 @@ ACTION_JSON_SCHEMA: dict[str, Any] = {
 }
 
 
-def build_json_system_prompt(os_name: str, app_hint: str) -> str:
-    return (
-        f"You are LiveDesk, a precise {os_name} desktop computer-use operator.\n"
+def build_json_system_prompt(
+    os_name: str,
+    app_hint: str = "",
+    pure_mouse_keyboard: bool = True,
+    include_overlay: bool = True,
+) -> str:
+    tool_spec = build_json_tool_spec(
+        pure_mouse_keyboard=pure_mouse_keyboard,
+        include_overlay=include_overlay,
+        include_fill=True,
+        app_hint=app_hint,
+    )
+    header = (
         "You MUST reply with ONLY a valid JSON object matching:\n"
         '{"actions": [{"tool": "<name>", "args": {<args>}}]}\n'
         "NO prose, NO markdown fences, ONLY the JSON object.\n\n"
-        "Available tools (ONLY call dom_* when a CHROME DOM block is shown in the prompt; otherwise NEVER call dom_* — use click/fill/click_text/fill_text):\n"
-        '- dom_click: {"id": int}  (100% exact click on Chrome DOM element by id; works on buttons, tabs, checkboxes, radios, links!)\n'
-        '- dom_fill: {"id": int, "text": str, "enter": bool}  (set text input value cleanly by DOM id)\n'
-        '- dom_select: {"id": int, "option": str}  (select <select> dropdown option by exact/partial label)\n'
-        '- dom_read: {"selector": str}  (read exact page or CSS selector text in 2ms; "" for whole page)\n'
-        '- click_text: {"target": str, "near": str, "kind": "auto"|"button"|"checkbox"|"icon", "occurrence": int}\n'
-        '- fill_text: {"target": str, "text": str, "enter": bool, "near": str}\n'
-        f'- open_app: {{"app": "<cmd>", "args": "", "tile": ""|"left"|"right"|"full"}}  (apps: {app_hint})\n'
-        '- open_url: {"url": "https://...", "new_window": false}  (opens a new tab in existing Chrome; url="" opens a blank tab; set new_window=true ONLY if asked)\n'
-        '- focus_window: {"title": "<substring>"}\n'
-        '- close_window: {"title": "<app/title or empty for active>", "all_matching": bool}  (closes window(s) cleanly; use all_matching=true to close all Chrome windows)\n'
-        '- tile_window: {"side": "left"|"right"|"center"|"full"}\n'
-        '- fill: {"x": int, "y": int, "text": str, "enter": bool}\n'
-        '- click: {"x": int, "y": int}\n'
-        '- dclick: {"x": int, "y": int}\n'
-        '- rclick: {"x": int, "y": int}\n'
-        '- type: {"text": str, "enter": bool}\n'
-        '- paste: {"text": str, "replace_all": bool}\n'
-        '- key: {"keys": "Return"|"ctrl+c"|"ctrl+s"|"ctrl+a"|"Tab"|"Escape"|"BackSpace"|...}\n'
-        '- scroll: {"x": int, "y": int, "dy": int}  (positive=down, negative=up, 1..8 ticks)\n'
-        '- zoom: {"x": int, "y": int}  (request a 1:1 high-res zoomed crop around a tiny button/control)\n'
-        '- clipboard_get: {}\n'
-        '- annotate: {"x": int, "y": int, "label": str}\n'
-        '- draw_screen: {"kind": "text"|"circle"|"box"|"arrow"|"underline", "x": int, "y": int, "x2": int, "y2": int, "w": int, "h": int, "text": str, "color": "amber"|"coral"|"emerald"|"sky"|"white", "size": int, "duration_s": number}\n'
-        '- clear_screen_drawings: {}\n'
-        '- done: {"summary": "<concise verified answer>"}\n\n'
+    )
+    if pure_mouse_keyboard:
+        return (
+            f"{build_mk_system_prompt(os_name, include_overlay=include_overlay)}\n\n"
+            f"{header}"
+            "Available tools:\n"
+            f"{tool_spec}"
+        )
+    overlay_rule = (
+        "3. Use draw_screen to write visible text or draw circles/arrows/boxes/underlines/pen/marker/background "
+        "directly on top of the screen, erase_screen_drawing to erase selectively/undo, and clear_screen_drawings to clear all.\n"
+        if include_overlay
+        else ""
+    )
+    return (
+        f"You are LiveDesk, a precise {os_name} desktop computer-use operator.\n"
+        f"{header}"
+        "Available tools (ONLY call dom_* when a CHROME DOM block is shown in the prompt; "
+        "otherwise NEVER call dom_* — use click/fill/click_text/fill_text):\n"
+        f"{tool_spec}\n\n"
         "Rules for 95%+ autonomous accuracy & maximum speed:\n"
         "1. ALWAYS DO THE WORK YOURSELF — NEVER tell the user to click, type, navigate, or finish steps themselves.\n"
         "2. When CHROME DOM elements are provided, ALWAYS use dom_click / dom_fill / dom_select by exact id and BATCH ALL independent DOM actions visible on the current page in ONE parallel turn! If NO CHROME DOM block is shown, NEVER call dom_click/dom_fill/dom_select/dom_read.\n"
-        "3. Use draw_screen to write visible text or draw circles/arrows/boxes/underlines directly on top of the screen like Skydive.\n"
+        f"{overlay_rule}"
         "4. NEVER batch typing/clicking/done in the same turn as open_app or open_url — wait to see the opened window first.\n"
         "5. NEVER repeat an action already marked [CHANGED] in History.\n"
         "6. Check ACTIVE window, CHROME DOM, CLIPBOARD, and [CHANGED]/[NO_VISUAL_CHANGE] telemetry carefully.\n"
@@ -141,9 +150,10 @@ def parse_action_json(text: str) -> list[tuple[str, dict[str, Any]]]:
 
 class BaseBackend:
     provider_id: str = "base"
+    _cancelled: bool = False
 
     def reset_task(self, sys_prompt: str) -> None:
-        pass
+        self._cancelled = False
 
     def step(self, prompt_text: str, jpeg: bytes | None, model: str) -> TurnResult:
         raise NotImplementedError
@@ -154,6 +164,9 @@ class BaseBackend:
             if name == "done":
                 return str(args.get("summary", "")).strip()
         return res.raw_text.strip()
+
+    def cancel(self) -> None:
+        self._cancelled = True
 
     def close(self) -> None:
         pass
@@ -173,9 +186,11 @@ class ClaudeCodeBackend(BaseBackend):
         self.effort = effort if effort in ("low", "medium", "high") else "low"
         self._proc: subprocess.Popen | None = None
         self._sys_prompt = ""
+        self._cancelled = False
 
     def _spawn(self, sys_prompt: str, model: str) -> None:
         self.close()
+        self._cancelled = False
         self._sys_prompt = sys_prompt
         cmd = [
             self.cli,
@@ -196,10 +211,22 @@ class ClaudeCodeBackend(BaseBackend):
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
+            errors="replace",
         )
 
     def reset_task(self, sys_prompt: str) -> None:
+        self._cancelled = False
         self._spawn(sys_prompt, self.model)
+
+    def cancel(self) -> None:
+        self._cancelled = True
+        proc = self._proc
+        if proc is not None:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
 
     def step(self, prompt_text: str, jpeg: bytes | None, model: str) -> TurnResult:
         if self._proc is None or self._proc.poll() is not None:
@@ -226,6 +253,8 @@ class ClaudeCodeBackend(BaseBackend):
         raw_result = ""
         in_tok = out_tok = 0
         for line in self._proc.stdout:
+            if self._cancelled:
+                break
             line = line.strip()
             if not line:
                 continue
@@ -235,7 +264,7 @@ class ClaudeCodeBackend(BaseBackend):
                 continue
             if ev.get("type") == "result":
                 if ev.get("is_error"):
-                    raise RuntimeError(f"Claude Code error: {ev.get('result')}")
+                    raise RuntimeError(redact_secrets(f"Claude Code error: {ev.get('result')}"))
                 raw_result = str(ev.get("result") or "")
                 u = ev.get("usage") or {}
                 in_tok = int(u.get("input_tokens", 0) or 0) + int(u.get("cache_read_input_tokens", 0) or 0)
@@ -300,13 +329,17 @@ class CodexSubBackend(BaseBackend):
         self._schema_file.close()
         # Warm persistent `codex app-server` JSON-RPC session (~1.4s warm turns vs ~6s cold CLI!)
         self._srv_proc: subprocess.Popen | None = None
-        self._srv_buf: bytearray = bytearray()
+        self._srv: subprocess.Popen | None = None
+        self._srv_q: queue.Queue[str | None] = queue.Queue()
+        self._srv_reader: threading.Thread | None = None
+        self._exec_proc: subprocess.Popen | None = None
         self._srv_disabled = False
         self._rpc_id = 0
         self._thread_id: str = ""
         self._thread_sys_sent = False
         self._prev_in_tok = 0
         self._prev_out_tok = 0
+        self._cancelled = False
 
     def _disable_args(self) -> list[str]:
         out: list[str] = []
@@ -314,46 +347,59 @@ class CodexSubBackend(BaseBackend):
             out += ["--disable", feat]
         return out
 
+    def _start_reader(self, proc: subprocess.Popen) -> None:
+        q: queue.Queue[str | None] = queue.Queue()
+        self._srv_q = q
+
+        def _reader() -> None:
+            try:
+                assert proc.stdout is not None
+                for line in proc.stdout:
+                    q.put(line)
+            except Exception:
+                pass
+            finally:
+                q.put(None)
+
+        t = threading.Thread(target=_reader, name="codex-rpc-reader", daemon=True)
+        t.start()
+        self._srv_reader = t
+
     def _rpc_send(self, obj: dict[str, Any]) -> None:
         assert self._srv_proc is not None and self._srv_proc.stdin is not None
-        self._srv_proc.stdin.write((json.dumps(obj) + "\n").encode("utf-8"))
+        self._srv_proc.stdin.write(json.dumps(obj) + "\n")
         self._srv_proc.stdin.flush()
 
     def _rpc_recv_until(self, pred, timeout: float = 45.0) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
-        assert self._srv_proc is not None and self._srv_proc.stdout is not None
-        import select
+        assert self._srv_proc is not None
         t0 = time.perf_counter()
         msgs: list[dict[str, Any]] = []
-        fd = self._srv_proc.stdout.fileno()
         while time.perf_counter() - t0 < timeout:
-            # First drain any complete lines already buffered in memory (no select race!)
-            while b"\n" in self._srv_buf:
-                nl = self._srv_buf.index(b"\n")
-                raw_line = bytes(self._srv_buf[:nl]).decode("utf-8", errors="replace").strip()
-                del self._srv_buf[: nl + 1]
-                if not raw_line:
-                    continue
-                try:
-                    m = json.loads(raw_line)
-                except Exception:
-                    continue
-                msgs.append(m)
-                if pred(m):
-                    return m, msgs
+            if self._cancelled:
+                break
             rem = max(0.05, timeout - (time.perf_counter() - t0))
-            r, _, _ = select.select([fd], [], [], min(rem, 0.25))
-            if not r:
-                if self._srv_proc.poll() is not None:
+            try:
+                raw_line = self._srv_q.get(timeout=min(rem, 0.25))
+            except queue.Empty:
+                if self._srv_proc is None or self._srv_proc.poll() is not None:
                     break
                 continue
-            chunk = os.read(fd, 65536)
-            if not chunk:
+            if raw_line is None:
                 break
-            self._srv_buf.extend(chunk)
+            line = raw_line.strip()
+            if not line:
+                continue
+            try:
+                m = json.loads(line)
+            except Exception:
+                continue
+            msgs.append(m)
+            if pred(m):
+                return m, msgs
         return None, msgs
 
     def _ensure_server(self) -> bool:
-        if self._srv_disabled:
+        if self._srv_disabled or self._cancelled:
             return False
         if self._srv_proc is not None and self._srv_proc.poll() is None:
             return True
@@ -370,9 +416,13 @@ class CodexSubBackend(BaseBackend):
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
-                bufsize=0,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
             )
-            self._srv_buf.clear()
+            self._srv = self._srv_proc
+            self._start_reader(self._srv_proc)
             self._rpc_id += 1
             iid = self._rpc_id
             self._rpc_send({
@@ -433,10 +483,26 @@ class CodexSubBackend(BaseBackend):
                 except Exception:
                     pass
             self._srv_proc = None
+            self._srv = None
         self._thread_id = ""
         self._thread_sys_sent = False
 
+    def cancel(self) -> None:
+        self._cancelled = True
+        try:
+            self._srv_q.put(None)
+        except Exception:
+            pass
+        self._stop_server()
+        ep = self._exec_proc
+        if ep is not None:
+            try:
+                ep.terminate()
+            except Exception:
+                pass
+
     def reset_task(self, sys_prompt: str) -> None:
+        self._cancelled = False
         self._sys_prompt = sys_prompt
         self._history = []
         self._thread_id = ""
@@ -535,11 +601,15 @@ class CodexSubBackend(BaseBackend):
                     pass
 
     def step(self, prompt_text: str, jpeg: bytes | None, model: str) -> TurnResult:
+        if self._cancelled:
+            return TurnResult(raw_text="")
         # Fast path: warm persistent `codex app-server` (~1.4s warm turns, prompt cached!)
         if not self._srv_disabled:
             res_srv = self._step_app_server(prompt_text, jpeg, model)
             if res_srv is not None:
                 return res_srv
+        if self._cancelled:
+            return TurnResult(raw_text="")
 
         # Fallback: stripped one-shot `codex exec`
         t0 = time.perf_counter()
@@ -577,13 +647,28 @@ class CodexSubBackend(BaseBackend):
             )
             full_prompt = f"{self._sys_prompt}{schema_note}{hist_block}\n\n{prompt_text}"
 
-            res = subprocess.run(cmd, input=full_prompt, capture_output=True, text=True, timeout=60)
-            if res.returncode != 0 and not res.stdout.strip():
-                raise RuntimeError(f"Codex CLI error (rc={res.returncode}): {res.stderr[:240]}")
+            res_proc = subprocess.Popen(
+                cmd,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self._exec_proc = res_proc
+            try:
+                stdout, stderr = res_proc.communicate(input=full_prompt, timeout=60)
+            finally:
+                self._exec_proc = None
+            if self._cancelled:
+                return TurnResult(raw_text="")
+            if res_proc.returncode != 0 and not (stdout or "").strip():
+                raise RuntimeError(redact_secrets(f"Codex CLI error (rc={res_proc.returncode}): {(stderr or '')[:240]}"))
 
             raw_text = ""
             in_tok = out_tok = 0
-            for line in res.stdout.splitlines():
+            for line in (stdout or "").splitlines():
                 try:
                     ev = json.loads(line)
                 except Exception:
@@ -626,23 +711,38 @@ class CodexSubBackend(BaseBackend):
 class GeminiSubBackend(BaseBackend):
     provider_id = "gemini_sub"
 
-    def __init__(self, model: str = ""):
+    def __init__(self, model: str = "", effort: str = "none"):
         self.gemini_cli = shutil.which("gemini")
         self.agy_cli = shutil.which("agy")
         if not self.gemini_cli and not self.agy_cli:
             raise RuntimeError("Neither `gemini` CLI nor `agy` CLI found in PATH.")
         self.model = model
+        self.effort = effort if effort in ("none", "low", "medium", "high") else "none"
         self._sys_prompt = ""
         self._history: list[str] = []
-        self._schema_file = tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False)
+        self._active_proc: subprocess.Popen | None = None
+        self._cancelled = False
+        self._schema_file = tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False, encoding="utf-8")
         json.dump(ACTION_JSON_SCHEMA, self._schema_file)
         self._schema_file.close()
 
     def reset_task(self, sys_prompt: str) -> None:
+        self._cancelled = False
         self._sys_prompt = sys_prompt
         self._history = []
 
+    def cancel(self) -> None:
+        self._cancelled = True
+        proc = self._active_proc
+        if proc is not None:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+
     def step(self, prompt_text: str, jpeg: bytes | None, model: str) -> TurnResult:
+        if self._cancelled:
+            return TurnResult(raw_text="")
         t0 = time.perf_counter()
         tmp_img = None
         try:
@@ -656,28 +756,50 @@ class GeminiSubBackend(BaseBackend):
             hist_block = ("\nRecent steps:\n" + "\n".join(self._history[-6:])) if self._history else ""
             full_prompt = f"{self._sys_prompt}{hist_block}{img_note}\n{prompt_text}"
 
+            stdin_data: str | None = None
             if self.gemini_cli:
-                cmd = [self.gemini_cli, "-y", "-p", full_prompt, "-o", "json"]
+                cmd = [self.gemini_cli, "-y", "-o", "json"]
                 if model or self.model:
                     cmd += ["-m", model or self.model]
+                # Prefer stdin so large prompts are not exposed on argv (or truncated on Windows).
+                stdin_data = full_prompt
             else:
                 cmd = [
                     self.agy_cli,
                     "--dangerously-skip-permissions",
                     "--output-format", "json",
-                    "--effort", "none",
+                    "--effort", self.effort,
                     "--disable-slash-commands",
                     "--json-schema", self._schema_file.name,
                 ]
                 if model or self.model:
                     cmd += ["--model", model or self.model]
-                cmd.append(f"-p={full_prompt}")
+                if len(full_prompt) > 6000:
+                    cmd.append("-p=Follow the task instructions provided on stdin.")
+                    stdin_data = full_prompt
+                else:
+                    cmd.append(f"-p={full_prompt}")
 
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-            if res.returncode != 0 and not res.stdout.strip():
-                raise RuntimeError(f"Gemini CLI error (rc={res.returncode}): {res.stderr[:240]}")
+            proc = subprocess.Popen(
+                cmd,
+                stdin=subprocess.PIPE if stdin_data is not None else subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self._active_proc = proc
+            try:
+                stdout, stderr = proc.communicate(input=stdin_data, timeout=60)
+            finally:
+                self._active_proc = None
+            if self._cancelled:
+                return TurnResult(raw_text="")
+            if proc.returncode != 0 and not (stdout or "").strip():
+                raise RuntimeError(redact_secrets(f"Gemini CLI error (rc={proc.returncode}): {(stderr or '')[:240]}"))
 
-            raw_text = res.stdout.strip()
+            raw_text = (stdout or "").strip()
             try:
                 outer = json.loads(raw_text)
                 if isinstance(outer, dict):
@@ -698,6 +820,7 @@ class GeminiSubBackend(BaseBackend):
                     pass
 
     def close(self) -> None:
+        self.cancel()
         if os.path.exists(self._schema_file.name):
             try:
                 os.unlink(self._schema_file.name)
@@ -711,20 +834,36 @@ class GeminiSubBackend(BaseBackend):
 class GeminiApiBackend(BaseBackend):
     provider_id = "gemini_api"
 
-    def __init__(self, api_key: str, model: str = "gemini-2.5-flash"):
+    def __init__(self, api_key: str, model: str = "gemini-2.5-flash", effort: str = "none"):
         if not api_key:
             raise RuntimeError("Missing Gemini API key (set GEMINI_API_KEY or configure in Models & Voice).")
         self.api_key = api_key
         self.model = model or "gemini-2.5-flash"
+        self.effort = effort if effort in ("none", "low", "medium", "high") else "none"
         self.client = httpx.Client(timeout=45.0)
         self._sys_prompt = ""
         self._contents: list[dict[str, Any]] = []
+        self._cancelled = False
 
     def reset_task(self, sys_prompt: str) -> None:
+        self._cancelled = False
+        if self.client.is_closed:
+            self.client = httpx.Client(timeout=45.0)
         self._sys_prompt = sys_prompt
         self._contents = []
 
+    def cancel(self) -> None:
+        self._cancelled = True
+        try:
+            self.client.close()
+        except Exception:
+            pass
+
     def step(self, prompt_text: str, jpeg: bytes | None, model: str) -> TurnResult:
+        if self._cancelled:
+            return TurnResult(raw_text="")
+        if self.client.is_closed:
+            self.client = httpx.Client(timeout=45.0)
         t0 = time.perf_counter()
         use_m = model or self.model
         parts: list[dict[str, Any]] = []
@@ -745,18 +884,33 @@ class GeminiApiBackend(BaseBackend):
                 trimmed.append({"role": turn["role"], "parts": tparts})
         trimmed.append({"role": "user", "parts": parts})
 
+        gen_cfg: dict[str, Any] = {
+            "responseMimeType": "application/json",
+            "temperature": 0.1,
+        }
+        if self.effort == "none":
+            gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
+        elif self.effort == "low":
+            gen_cfg["thinkingConfig"] = {"thinkingBudget": 1024}
+
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{use_m}:generateContent"
         body: dict[str, Any] = {
             "system_instruction": {"parts": [{"text": self._sys_prompt}]},
             "contents": trimmed,
-            "generationConfig": {
-                "responseMimeType": "application/json",
-                "temperature": 0.1,
-            },
+            "generationConfig": gen_cfg,
         }
-        r = self.client.post(url, params={"key": self.api_key}, json=body)
+        try:
+            r = self.client.post(
+                url,
+                headers={"x-goog-api-key": self.api_key},
+                json=body,
+            )
+        except Exception as e:
+            if self._cancelled:
+                return TurnResult(raw_text="")
+            raise RuntimeError(redact_secrets(f"Gemini API request failed: {e}", [self.api_key])) from None
         if r.status_code >= 400:
-            raise RuntimeError(f"Gemini API HTTP {r.status_code}: {r.text[:260]}")
+            raise RuntimeError(redact_secrets(f"Gemini API HTTP {r.status_code}: {r.text[:260]}", [self.api_key]))
         data = r.json()
         cands = data.get("candidates") or []
         raw_text = ""
@@ -789,25 +943,47 @@ class GeminiApiBackend(BaseBackend):
 class DeepSeekApiBackend(BaseBackend):
     provider_id = "deepseek_api"
 
-    def __init__(self, api_key: str, model: str = "deepseek-flash", base_url: str = "https://api.deepseek.com/v1"):
+    def __init__(
+        self,
+        api_key: str,
+        model: str = "deepseek-flash",
+        base_url: str = "https://api.deepseek.com/v1",
+        effort: str = "none",
+    ):
         if not api_key:
             raise RuntimeError("Missing DeepSeek API key (set DEEPSEEK_API_KEY or configure in Models & Voice).")
         self.api_key = api_key
         self.model = model or "deepseek-flash"
         self.base_url = base_url.rstrip("/")
+        self.effort = effort if effort in ("none", "low", "medium", "high") else "none"
         self.client = httpx.Client(timeout=45.0)
         self._sys_prompt = ""
         self._messages: list[dict[str, Any]] = []
+        self._cancelled = False
 
     def reset_task(self, sys_prompt: str) -> None:
+        self._cancelled = False
+        if self.client.is_closed:
+            self.client = httpx.Client(timeout=45.0)
         self._sys_prompt = sys_prompt
         self._messages = []
+
+    def cancel(self) -> None:
+        self._cancelled = True
+        try:
+            self.client.close()
+        except Exception:
+            pass
 
     def _supports_vision(self, model: str) -> bool:
         m = model.lower()
         return ("flash" in m) or ("vl" in m) or ("vision" in m)
 
     def step(self, prompt_text: str, jpeg: bytes | None, model: str) -> TurnResult:
+        if self._cancelled:
+            return TurnResult(raw_text="")
+        if self.client.is_closed:
+            self.client = httpx.Client(timeout=45.0)
         t0 = time.perf_counter()
         use_m = model or self.model
 
@@ -836,13 +1012,18 @@ class DeepSeekApiBackend(BaseBackend):
         if "reasoner" not in use_m.lower():
             payload["response_format"] = {"type": "json_object"}
 
-        r = self.client.post(
-            f"{self.base_url}/chat/completions",
-            headers={"Authorization": f"Bearer {self.api_key}"},
-            json=payload,
-        )
+        try:
+            r = self.client.post(
+                f"{self.base_url}/chat/completions",
+                headers={"Authorization": f"Bearer {self.api_key}"},
+                json=payload,
+            )
+        except Exception as e:
+            if self._cancelled:
+                return TurnResult(raw_text="")
+            raise RuntimeError(redact_secrets(f"DeepSeek API request failed: {e}", [self.api_key])) from None
         if r.status_code >= 400:
-            raise RuntimeError(f"DeepSeek API HTTP {r.status_code}: {r.text[:260]}")
+            raise RuntimeError(redact_secrets(f"DeepSeek API HTTP {r.status_code}: {r.text[:260]}", [self.api_key]))
         data = r.json()
         raw_text = str(((data.get("choices") or [{}])[0].get("message") or {}).get("content") or "")
         u = data.get("usage") or {}
@@ -877,9 +1058,9 @@ def create_backend(
     if provider == "codex_sub":
         return CodexSubBackend(model=model or "gpt-6.1-terra", effort=effort)
     if provider == "gemini_sub":
-        return GeminiSubBackend(model=model)
+        return GeminiSubBackend(model=model, effort=effort)
     if provider == "gemini_api":
-        return GeminiApiBackend(api_key=gemini_key, model=model or "gemini-2.5-flash")
+        return GeminiApiBackend(api_key=gemini_key, model=model or "gemini-2.5-flash", effort=effort)
     if provider == "deepseek_api":
-        return DeepSeekApiBackend(api_key=deepseek_key, model=model or "deepseek-flash")
+        return DeepSeekApiBackend(api_key=deepseek_key, model=model or "deepseek-flash", effort=effort)
     raise ValueError(f"Unsupported backend provider: {provider}")

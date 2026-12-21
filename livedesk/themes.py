@@ -195,6 +195,12 @@ def mono_font_family() -> str:
 def build_qss(t: Theme) -> str:
     sans = ui_font_family()
     mono = mono_font_family()
+    working_accent = "#38bdf8" if t.is_dark else "#0284c7"
+    error_accent = "#fb7185" if t.is_dark else "#e11d48"
+    error_soft = "rgba(251, 113, 133, 0.14)" if t.is_dark else "rgba(225, 29, 72, 0.10)"
+    ok_soft = "rgba(52, 211, 153, 0.14)" if t.is_dark else "rgba(16, 185, 129, 0.11)"
+    warn_soft = "rgba(245, 158, 11, 0.14)" if t.is_dark else "rgba(217, 119, 6, 0.10)"
+    work_soft = "rgba(56, 189, 248, 0.14)" if t.is_dark else "rgba(2, 132, 199, 0.10)"
     return f"""
     QMainWindow, QWidget#CentralRoot, QWidget#ScrollContent {{
         background-color: {t.bg};
@@ -275,6 +281,235 @@ def build_qss(t: Theme) -> str:
         border: 1px solid {t.border_strong};
         border-radius: 26px;
     }}
+    QFrame#MiniBarFrame[state="idle"] {{
+        border: 1px solid {t.border_strong};
+    }}
+    QFrame#MiniBarFrame[state="listening"] {{
+        border: 1.5px solid {t.status_ok};
+    }}
+    QFrame#MiniBarFrame[state="working"] {{
+        border: 1.5px solid {working_accent};
+    }}
+    QFrame#MiniBarFrame[state="paused"] {{
+        border: 1.5px solid {t.status_warn};
+    }}
+    QFrame#MiniBarFrame[state="error"] {{
+        border: 1.5px solid {error_accent};
+    }}
+
+    /* Mode Pill & Dock Action Controls */
+    QPushButton#ModeBadge {{
+        background-color: {ok_soft};
+        color: {t.status_ok};
+        border: 1px solid {t.status_ok};
+        border-radius: 10px;
+        padding: 2px 7px;
+        font-size: 10.5px;
+        font-weight: 700;
+        letter-spacing: 0.2px;
+    }}
+    QPushButton#ModeBadge:hover {{
+        background-color: {t.surface_hover};
+    }}
+    QPushButton#ModeBadge[mode="full"] {{
+        background-color: {warn_soft};
+        color: {t.status_warn};
+        border: 1px solid {t.status_warn};
+    }}
+    QPushButton#ModeBadge[mode="full"]:hover {{
+        background-color: {t.surface_hover};
+    }}
+    QPushButton#PauseBtn {{
+        background-color: {work_soft};
+        color: {working_accent};
+        border: 1px solid {working_accent};
+        border-radius: 14px;
+        padding: 0px;
+    }}
+    QPushButton#PauseBtn:hover {{
+        background-color: {t.surface_hover};
+    }}
+    QPushButton#PauseBtn[paused="true"] {{
+        background-color: {warn_soft};
+        color: {t.status_warn};
+        border: 1px solid {t.status_warn};
+    }}
+    QPushButton#PauseBtn[paused="true"]:hover {{
+        background-color: {t.surface_hover};
+    }}
+    QPushButton#QueueBtn {{
+        background-color: {t.surface_alt};
+        color: {t.text_secondary};
+        border: 1px solid {t.border_strong};
+        border-radius: 14px;
+        padding: 0px;
+    }}
+    QPushButton#QueueBtn:hover {{
+        background-color: {t.surface_hover};
+        color: {t.text};
+        border-color: {t.text_secondary};
+    }}
+    QPushButton#EndSessionBtn {{
+        background-color: {error_soft};
+        color: {error_accent};
+        border: 1px solid {error_accent};
+        border-radius: 14px;
+        padding: 0px;
+    }}
+    QPushButton#EndSessionBtn:hover {{
+        background-color: {error_accent};
+        color: #ffffff;
+    }}
+
+    /* Compact Progress Pill & Expandable Task/Queue Popover */
+    QFrame#ProgressPill {{
+        background-color: {t.surface};
+        border: 1px solid {t.border_strong};
+        border-radius: 13px;
+    }}
+    QFrame#ProgressPill[state="working"] {{
+        border: 1px solid {working_accent};
+    }}
+    QFrame#ProgressPill[state="paused"] {{
+        border: 1px solid {t.status_warn};
+    }}
+    QFrame#ProgressPill[state="error"] {{
+        border: 1px solid {error_accent};
+    }}
+    QFrame#ProgressPill[state="listening"] {{
+        border: 1px solid {t.status_ok};
+    }}
+    QFrame#ProgressPill:hover {{
+        background-color: {t.surface_hover};
+    }}
+    QFrame#TaskPopover {{
+        background-color: {t.surface};
+        border: 1px solid {t.border_strong};
+        border-radius: 14px;
+    }}
+    QFrame#PopoverSection {{
+        background-color: {t.surface_alt};
+        border: 1px solid {t.border};
+        border-radius: 10px;
+    }}
+    QFrame#PopoverPausedSection {{
+        background-color: {warn_soft};
+        border: 1px solid {t.status_warn};
+        border-radius: 10px;
+    }}
+    QFrame#QueueRow {{
+        background-color: {t.surface_alt};
+        border: 1px solid {t.border};
+        border-radius: 8px;
+    }}
+    QLabel[role="popover_title"] {{
+        font-size: 10.5px;
+        font-weight: 700;
+        color: {t.text_muted};
+        letter-spacing: 0.7px;
+    }}
+    QLabel[role="count_chip"] {{
+        background-color: {t.surface_alt};
+        color: {t.text_secondary};
+        border: 1px solid {t.border};
+        border-radius: 8px;
+        padding: 1px 6px;
+        font-size: 10.5px;
+        font-weight: 600;
+    }}
+    QLabel[role="count_chip_warn"] {{
+        background-color: {warn_soft};
+        color: {t.status_warn};
+        border: 1px solid {t.status_warn};
+        border-radius: 8px;
+        padding: 1px 6px;
+        font-size: 10.5px;
+        font-weight: 600;
+    }}
+    QPushButton[variant="mini_pill"] {{
+        background-color: {t.surface};
+        color: {t.text};
+        border: 1px solid {t.border_strong};
+        border-radius: 8px;
+        padding: 2px 8px;
+        font-size: 11px;
+        font-weight: 600;
+    }}
+    QPushButton[variant="mini_pill"]:hover {{
+        background-color: {t.surface_hover};
+    }}
+    QPushButton[variant="mini_primary"] {{
+        background-color: {t.primary_bg};
+        color: {t.primary_fg};
+        border: none;
+        border-radius: 8px;
+        padding: 3px 9px;
+        font-size: 11px;
+        font-weight: 600;
+    }}
+    QPushButton[variant="mini_primary"]:hover {{
+        background-color: {t.primary_hover};
+    }}
+    QPushButton[variant="mini_danger"] {{
+        background-color: {error_soft};
+        color: {error_accent};
+        border: 1px solid transparent;
+        border-radius: 8px;
+        padding: 2px 8px;
+        font-size: 11px;
+        font-weight: 600;
+    }}
+    QPushButton[variant="mini_danger"]:hover {{
+        border-color: {error_accent};
+    }}
+    QPushButton[variant="mini_icon"] {{
+        background: transparent;
+        color: {t.text_muted};
+        border: none;
+        border-radius: 6px;
+        padding: 0px;
+        font-size: 12px;
+        font-weight: 600;
+    }}
+    QPushButton[variant="mini_icon"]:hover {{
+        background-color: {t.surface_hover};
+        color: {t.text};
+    }}
+
+    /* Consequential Action Approval Dialog */
+    QDialog#ApprovalDialog {{
+        background-color: {t.bg};
+        color: {t.text};
+    }}
+    QFrame#ApprovalCard {{
+        background-color: {t.surface};
+        border: 1.5px solid {t.status_warn};
+        border-radius: 12px;
+    }}
+    QLabel[role="approval_category"] {{
+        background-color: {warn_soft};
+        color: {t.status_warn};
+        border: 1px solid {t.status_warn};
+        border-radius: 9px;
+        padding: 2px 9px;
+        font-size: 11px;
+        font-weight: 700;
+    }}
+    QLabel[role="approval_title"] {{
+        font-size: 15px;
+        font-weight: 600;
+        color: {t.text};
+    }}
+    QLabel[role="approval_reason"] {{
+        font-family: {mono}, monospace;
+        font-size: 12px;
+        color: {t.text};
+    }}
+    QLabel[role="muted_note"] {{
+        font-size: 11.5px;
+        color: {t.status_warn};
+    }}
+
     QFrame#HudToastFrame {{
         background-color: {t.surface};
         border: 1px solid {t.border_strong};

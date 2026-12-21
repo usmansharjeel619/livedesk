@@ -10,10 +10,43 @@ import numpy as np
 from .screen import ScreenFeed, data_url, encode_jpeg
 
 
+def _feed_monitor_rect(feed: ScreenFeed) -> tuple[int, int, int, int]:
+    """Return (screen_x, screen_y, screen_w, screen_h), tolerating mock feeds without origins."""
+    def _num(attr: str, default: int = 0) -> int:
+        val = getattr(feed, attr, default)
+        return int(val) if isinstance(val, (int, float)) and not isinstance(val, bool) else default
+
+    sx, sy, sw, sh = _num("screen_x"), _num("screen_y"), _num("screen_w"), _num("screen_h")
+    mr_fn = getattr(feed, "monitor_rect", None)
+    if callable(mr_fn):
+        try:
+            mr = mr_fn()
+            if (
+                isinstance(mr, (tuple, list))
+                and len(mr) == 4
+                and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in mr)
+            ):
+                sx, sy, sw, sh = int(mr[0]), int(mr[1]), int(mr[2]), int(mr[3])
+        except Exception:
+            pass
+    return sx, sy, sw, sh
+
+
 @dataclass
 class Region:
     box: tuple[int, int, int, int]
     image: np.ndarray
+
+    @staticmethod
+    def clamp(rect: tuple[int, int, int, int], monitor_rect: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+        """Clamp a virtual-desktop rect (x, y, w, h) to `monitor_rect` bounds."""
+        mx, my, mw, mh = monitor_rect
+        rx, ry, rw, rh = rect
+        x0 = max(mx, min(mx + mw - 1, int(rx)))
+        y0 = max(my, min(my + mh - 1, int(ry)))
+        x1 = max(x0 + 1, min(mx + mw, int(rx) + int(rw)))
+        y1 = max(y0 + 1, min(my + mh, int(ry) + int(rh)))
+        return (x0, y0, x1 - x0, y1 - y0)
 
     def identical(self, other: Region) -> bool:
         return self.box == other.box and np.array_equal(self.image, other.image)
@@ -45,11 +78,12 @@ def capture_region(feed: ScreenFeed, x=0, y=0, x2=1000, y2=1000) -> Region:
     y0, y1 = sorted((int(y), int(y2)))
     if not (0 <= x0 < x1 <= 1000 and 0 <= y0 < y1 <= 1000):
         raise ValueError("Choose a non-empty box within the 0..1000 screen")
-    sw, sh = feed.screen_w, feed.screen_h
-    left, top = round(x0 * sw / 1000), round(y0 * sh / 1000)
-    width, height = round(x1 * sw / 1000) - left, round(y1 * sh / 1000) - top
+    sx, sy, sw, sh = _feed_monitor_rect(feed)
+    local_left, local_top = round(x0 * sw / 1000), round(y0 * sh / 1000)
+    width, height = round(x1 * sw / 1000) - local_left, round(y1 * sh / 1000) - local_top
     if min(width, height) < 2:
         raise ValueError("Choose a larger region")
+    left, top, width, height = Region.clamp((sx + local_left, sy + local_top, width, height), (sx, sy, sw, sh))
     feed.grab_now(timeout=0.25, require_fresh=True)
     image, _ = feed.crop_screen_rect((left, top, width, height), max_width=1800)
     return Region((x0, y0, x1, y1), image)

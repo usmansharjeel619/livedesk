@@ -311,6 +311,7 @@ def _match_phrases_in_lines(lines: list[list[WordBox]], query: str) -> list[tupl
         return []
     q_norm = _norm_phrase(q_raw)
     q_alnum = _norm_alnum_phrase(q_raw)
+    q_compact = q_alnum.replace(" ", "")
     q_tokens = [t for t in q_alnum.split() if t]
     if not q_tokens:
         q_tokens = [t for t in q_norm.split() if t]
@@ -324,8 +325,9 @@ def _match_phrases_in_lines(lines: list[list[WordBox]], query: str) -> list[tupl
         n_ln = len(ln)
         if n_ln == 0:
             continue
-        # Evaluate sliding windows of size max(1, n_q-1) .. min(n_ln, n_q+2)
-        min_k = max(1, n_q - 1)
+        # Evaluate sliding windows down to 1 token so RapidOCR fused tokens
+        # (e.g. "Auto-SaveLogs" for "Auto-Save Logs") still match cleanly.
+        min_k = 1
         max_k = min(n_ln, n_q + 2)
         best_in_line: list[tuple[int, int, int, int, str, float]] = []
         for i in range(n_ln):
@@ -347,6 +349,7 @@ def _match_phrases_in_lines(lines: list[list[WordBox]], query: str) -> list[tupl
                 raw_s = " ".join(w.text for w in span)
                 s_norm = _norm_phrase(raw_s)
                 s_alnum = _norm_alnum_phrase(raw_s)
+                s_compact = s_alnum.replace(" ", "")
                 if not s_alnum and not s_norm:
                     continue
 
@@ -355,6 +358,8 @@ def _match_phrases_in_lines(lines: list[list[WordBox]], query: str) -> list[tupl
                     score = 1.0
                 elif s_alnum == q_alnum and q_alnum:
                     score = 0.98
+                elif s_compact == q_compact and q_compact:
+                    score = 0.97
                 elif q_alnum and q_alnum in s_alnum and k == n_q:
                     # Tight substring match inside a word/label (e.g. "Search" in "Search...")
                     ratio = len(q_alnum) / max(1, len(s_alnum))
@@ -365,6 +370,8 @@ def _match_phrases_in_lines(lines: list[list[WordBox]], query: str) -> list[tupl
                     # Fuzzy sequence match (handles single OCR character slips like l/I, 0/O)
                     if q_alnum and s_alnum:
                         r = difflib.SequenceMatcher(None, q_alnum, s_alnum).ratio()
+                        if q_compact and s_compact:
+                            r = max(r, difflib.SequenceMatcher(None, q_compact, s_compact).ratio() * 0.97)
                         if r >= 0.80:
                             score = r * 0.92
 
@@ -399,9 +406,10 @@ def _refine_checkbox_or_radio(img: np.ndarray, bx: int, by: int, bw: int, bh: in
     """Locate a small square checkbox or circular radio control immediately left of the label."""
     h_img, w_img = img.shape[:2]
     cy = by + bh // 2
-    # Search native 1:1 patch immediately to the left of the text label (typical gap 4..36 px).
+    # Search native 1:1 patch immediately left of the text label; also extend slightly into bx
+    # because RapidOCR bounding boxes sometimes swallow a leading checkbox/radio glyph.
     rx0 = max(0, bx - max(48, int(bh * 3.0)))
-    rx1 = min(w_img, bx + 4)
+    rx1 = min(w_img, bx + max(28, int(bh * 1.8)))
     ry0 = max(0, cy - max(18, bh))
     ry1 = min(h_img, cy + max(18, bh))
     if rx1 - rx0 < 12 or ry1 - ry0 < 12:
@@ -416,8 +424,9 @@ def _refine_checkbox_or_radio(img: np.ndarray, bx: int, by: int, bw: int, bh: in
     cnts, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
     best = None
-    best_dist = 1e9
+    best_score = 1e9
     patch_cy = cy - ry0
+    bx_local = bx - rx0
     for c in cnts:
         cx, ctop, cw, ch = cv2.boundingRect(c)
         if 9 <= cw <= 30 and 9 <= ch <= 30:
@@ -425,10 +434,17 @@ def _refine_checkbox_or_radio(img: np.ndarray, bx: int, by: int, bw: int, bh: in
             if 0.72 <= ar <= 1.38:
                 ccy = ctop + ch / 2.0
                 if abs(ccy - patch_cy) <= max(14, bh * 0.9):
-                    # Prefer the square/circle closest to the left edge of the text
-                    dist = abs((rx1 - rx0) - (cx + cw)) + abs(ccy - patch_cy) * 1.8
-                    if dist < best_dist:
-                        best_dist = dist
+                    roi = edges[ctop : ctop + ch, cx : cx + cw]
+                    top_cov = float((roi[:2, :] > 0).mean())
+                    bot_cov = float((roi[-2:, :] > 0).mean())
+                    lft_cov = float((roi[:, :2] > 0).mean())
+                    rgt_cov = float((roi[:, -2:] > 0).mean())
+                    closed_box = (min(top_cov, bot_cov, lft_cov, rgt_cov) >= 0.45)
+                    # Prefer closed square/circle boxes over open letter strokes, and closest to label left edge `bx`.
+                    edge_dist = abs((cx + cw) - bx_local) if (cx + cw) <= bx_local else max(0, cx - bx_local)
+                    score = edge_dist + abs(ccy - patch_cy) * 1.8 - (28.0 if closed_box else 0.0)
+                    if score < best_score:
+                        best_score = score
                         best = (rx0 + cx + cw // 2, ry0 + ctop + ch // 2)
     if best is not None:
         return best[0], best[1], "checkbox_box"
@@ -747,7 +763,18 @@ class LocalGrounder:
             return self.find_icon(img, target, occurrence=occurrence)
         if not self.available:
             return None
-        lines = self._scan_lines(img, cache_key=cache_key, psm=11, include_contrast=False) if self._tess.available else []
+        ran_rapid = False
+        if self._tess.available:
+            lines = self._scan_lines(img, cache_key=cache_key, psm=11, include_contrast=False)
+        elif cache_key is not None:
+            with self._cache_lock:
+                if self._cache_key == cache_key and self._cache_has_rapid:
+                    lines = self._cache_lines
+                    ran_rapid = True
+                else:
+                    lines = []
+        else:
+            lines = []
         cands = _match_phrases_in_lines(lines, target) if lines else []
         if not cands and self._tess.available:
             # Lazy scan of opposite-polarity dark/light CTA buttons (~15 ms, then cached!)
@@ -759,7 +786,7 @@ class LocalGrounder:
             cands = _match_phrases_in_lines(lines6, target)
             if cands:
                 lines = lines6
-        if not cands and self._rapid.available:
+        if not cands and not ran_rapid and self._rapid.available:
             # Tier 2 ONNX RapidOCR fallback (catches faint gray placeholders & styled buttons!)
             rwords = self._rapid.scan_words(img)
             if rwords:
@@ -813,12 +840,17 @@ class LocalGrounder:
 
     def read_crop_ocr(self, img: np.ndarray) -> tuple[str, float, float, float]:
         """Fast local OCR on a cropped region. Returns (text, min_conf, mean_conf, elapsed_ms)."""
-        if not self._tess.available or img is None or img.size == 0:
+        if not self.available or img is None or img.size == 0:
             return "", 0.0, 0.0, 0.0
         t0 = time.perf_counter()
         gray, inv_scale = _prepare_gray(img, max_dim=1600, min_upscale_h=160)
-        tsv = self._tess.scan_tsv(gray, psm=6)
-        words = _parse_tsv(tsv, inv_scale)
+        if _is_noisy_image(gray):
+            return "", 0.0, 0.0, (time.perf_counter() - t0) * 1000.0
+        if self._tess.available:
+            tsv = self._tess.scan_tsv(gray, psm=6)
+            words = _parse_tsv(tsv, inv_scale)
+        else:
+            words = self._rapid.scan_words(img, max_dim=1600)
         ms = (time.perf_counter() - t0) * 1000.0
         if not words:
             return "", 0.0, 0.0, ms
@@ -836,7 +868,7 @@ class LocalGrounder:
         limit: int = 5,
     ) -> list[tuple[str, int, int]]:
         """Scan a tiny local patch around a missed click (~15 ms) and return nearby text labels."""
-        if not self._tess.available or img is None or img.size == 0:
+        if not self.available or img is None or img.size == 0:
             return []
         h, w = img.shape[:2]
         px, py = int(local_xy[0]), int(local_xy[1])
@@ -847,7 +879,13 @@ class LocalGrounder:
         if x1 - x0 < 20 or y1 - y0 < 16:
             return []
         patch = img[y0:y1, x0:x1]
-        lines = self._scan_lines(patch, cache_key=None, psm=11, max_dim=640)
+        if self._tess.available:
+            lines = self._scan_lines(patch, cache_key=None, psm=11, max_dim=640)
+        else:
+            gray, _ = _prepare_gray(patch, max_dim=640)
+            if _is_noisy_image(gray):
+                return []
+            lines = _group_lines(self._rapid.scan_words(patch, max_dim=640))
         items: list[tuple[float, str, int, int]] = []
         for ln in lines:
             bx, by, bw, bh, txt = _span_box(ln)
@@ -868,7 +906,7 @@ class LocalGrounder:
         cache_key: tuple | None = None,
     ) -> str:
         """Fast semantic label of what sits at/near `local_xy` (for History action memory)."""
-        if not self._tess.available or img is None or img.size == 0:
+        if not self.available or img is None or img.size == 0:
             return ""
         px, py = int(local_xy[0]), int(local_xy[1])
         # Instant <0.3 ms lookup if this frame was already indexed!

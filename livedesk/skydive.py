@@ -26,6 +26,7 @@ import math
 import os
 import queue
 import re
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -34,6 +35,7 @@ from typing import Callable
 
 import logging
 
+from . import safety_policy, tools
 from .backends import BaseBackend, build_json_system_prompt, create_backend
 from .desktop import WindowInfo
 from .dom_bridge import ChromeDOMBridge, format_dom_block
@@ -41,7 +43,14 @@ from .executor import ActionRejected, UserAbort
 from .grounding import LocalGrounder
 from .macros import MacroCache
 from .overlay import Overlay
-from .platform import IS_WINDOWS, create_clipboard, create_desktop_wm, create_executor, create_safety_monitor
+from .platform import (
+    IS_WINDOWS,
+    create_clipboard,
+    create_desktop_wm,
+    create_executor,
+    create_safety_monitor,
+    restore_system_cursors,
+)
 from .regions import Region, capture_region, watch_region
 from .screen import ScreenFeed, data_url, draw_click_marker, encode_jpeg
 
@@ -63,7 +72,9 @@ LAUNCH_FIRST_RE = re.compile(
 SCREEN_REF_RE = re.compile(
     r"\b(this|here|current|screen|selected|above|below|visible)\b", re.IGNORECASE,
 )
-FILE_PATH_RE = re.compile(r"(/(?:tmp|home|var|Users)/[^\s'\",;)]+\.[A-Za-z0-9]{1,8})")
+FILE_PATH_RE = re.compile(
+    r"(?:[A-Za-z]:[\\/][^\s'\",;)]+\.[A-Za-z0-9]{1,8}|/(?:tmp|home|var|Users)/[^\s'\",;)]+\.[A-Za-z0-9]{1,8})"
+)
 SAVE_INTENT_RE = re.compile(r"\b(save|write|create|export)\b", re.IGNORECASE)
 CLIP_INTENT_RE = re.compile(r"\b(copy|clipboard)\b", re.IGNORECASE)
 PUNT_TO_USER_RE = re.compile(
@@ -106,85 +117,13 @@ For this first step, immediately call open_app(app, args, tile) or open_url(url)
 Apps: {app_hint}.
 Set tile='left'|'right'|'full' directly in open_app if the user asked to tile it, else ''."""
 
-SKYDIVE_TOOLS = [
-    {"type": "function", "name": n, "description": d, "strict": True,
-     "parameters": {"type": "object", "properties": props, "required": list(props.keys()), "additionalProperties": False}}
-    for n, d, props in [
-        ("dom_click", "Click interactive Chrome DOM element by [id] from CHROME DOM list (100% exact on buttons, tabs, checkboxes, radios, links)", {
-            "id": {"type": "integer"},
-        }),
-        ("dom_fill", "Set value of Chrome DOM text input [id] cleanly and dispatch input/change events (enter=true submits)", {
-            "id": {"type": "integer"}, "text": {"type": "string"}, "enter": {"type": "boolean"},
-        }),
-        ("dom_select", "Select an option in Chrome DOM <select> element [id] by visible label or value", {
-            "id": {"type": "integer"}, "option": {"type": "string"},
-        }),
-        ("dom_read", "Read exact text from active Chrome tab (selector='' for full visible page, or CSS selector)", {
-            "selector": {"type": "string"},
-        }),
-        ("click_text", "Pixel-exact native-res click on visible UI text or icon (kind: auto|button|checkbox|radio|input|icon; near='' or row label for repeated buttons; occurrence=1)", {
-            "target": {"type": "string"}, "near": {"type": "string"},
-            "kind": {"type": "string"}, "occurrence": {"type": "integer"},
-        }),
-        ("fill_text", "Find text input by placeholder or label text at native res, click center, clear, type text, opt Return (near='' if unique)", {
-            "target": {"type": "string"}, "text": {"type": "string"},
-            "enter": {"type": "boolean"}, "near": {"type": "string"},
-        }),
-        ("fill", "Click input (x,y), clear, type/paste text, opt Return", {
-            "x": {"type": "integer"}, "y": {"type": "integer"},
-            "text": {"type": "string"}, "enter": {"type": "boolean"},
-        }),
-        ("click", "Left-click control center (x,y)", {"x": {"type": "integer"}, "y": {"type": "integer"}}),
-        ("dclick", "Double-click (x,y)", {"x": {"type": "integer"}, "y": {"type": "integer"}}),
-        ("rclick", "Right-click (x,y)", {"x": {"type": "integer"}, "y": {"type": "integer"}}),
-        ("drag", "Drag mouse from (x1,y1) to (x2,y2)", {
-            "x1": {"type": "integer"}, "y1": {"type": "integer"},
-            "x2": {"type": "integer"}, "y2": {"type": "integer"},
-        }),
-        ("type", "Type into focused control; enter=true presses Return", {"text": {"type": "string"}, "enter": {"type": "boolean"}}),
-        ("paste", "Paste text (replace_all=true runs ctrl+a first)", {"text": {"type": "string"}, "replace_all": {"type": "boolean"}}),
-        ("key", "Key/shortcut (Return,Tab,Down,Up,Escape,ctrl+c,ctrl+s,ctrl+a,BackSpace)", {"keys": {"type": "string"}}),
-        ("scroll", "Scroll at (x,y) by dy (+down,-up, 1..8)", {"x": {"type": "integer"}, "y": {"type": "integer"}, "dy": {"type": "integer"}}),
-        ("zoom", "Request a 1:1 native-resolution zoom crop around (x,y) for tiny controls", {
-            "x": {"type": "integer"}, "y": {"type": "integer"},
-        }),
-        ("wait", "Wait seconds (0.2..3.0) for dynamic UI or loading", {"seconds": {"type": "number"}}),
-        ("open_app", "Launch app (args='' if none) + opt tile (''|left|right|full)", {
-            "app": {"type": "string"}, "args": {"type": "string"}, "tile": {"type": "string"},
-        }),
-        ("open_url", "Open URL as a new tab in the existing browser window (url='' opens a blank new tab; pass new_window=true ONLY if asked for a new window)", {
-            "url": {"type": "string"},
-            "new_window": {"type": "boolean"},
-        }),
-        ("focus_window", "Focus open window by title substring", {"title": {"type": "string"}}),
-        ("close_window", "Close an open window by title/app name (e.g. 'chrome', 'calculator', ''=active window; all_matching=true closes ALL matching windows, e.g. all Chrome windows)", {
-            "title": {"type": "string"},
-            "all_matching": {"type": "boolean"},
-        }),
-        ("tile_window", "Tile active window: left|right|center|full", {"side": {"type": "string"}}),
-        ("clipboard_get", "Read exact system clipboard text", {}),
-        ("annotate", "Draw Skydive highlight circle + label at (x,y)", {
-            "x": {"type": "integer"}, "y": {"type": "integer"}, "label": {"type": "string"},
-        }),
-        ("draw_screen", "Write text or draw directly on top of the screen like Skydive (kind: text|circle|box|arrow|underline; color: amber|coral|emerald|sky|white; size: font pt or circle radius, 0=auto; duration_s: seconds, 0=keep until cleared)", {
-            "kind": {"type": "string"},
-            "x": {"type": "integer"}, "y": {"type": "integer"},
-            "x2": {"type": "integer"}, "y2": {"type": "integer"},
-            "w": {"type": "integer"}, "h": {"type": "integer"},
-            "text": {"type": "string"},
-            "color": {"type": "string"},
-            "size": {"type": "integer"},
-            "duration_s": {"type": "number"},
-        }),
-        ("clear_screen_drawings", "Erase all Skydive drawings and text written on top of the screen", {}),
-        ("done", "Task verified complete; put requested answer in summary", {"summary": {"type": "string"}}),
-    ]
-]
+SKYDIVE_TOOLS = tools.select_skydive_tools(
+    pure_mouse_keyboard=False,
+    include_overlay=True,
+    include_fill=True,
+)
 
 LAUNCH_TOOLS = [tool for tool in SKYDIVE_TOOLS if tool["name"] in ("open_url", "open_app", "focus_window")]
-
-RISKY_KEYS = {"alt+f4", "ctrl+q", "super+q", "shift+delete"}
-RISKY_TEXTS = ("rm -rf", "sudo rm", "mkfs", "dd if=")
 
 
 _log = logging.getLogger("livedesk.live")
@@ -226,6 +165,18 @@ class StepLog:
     actions: list[str]
     screen_changed: bool
     cached_tokens: int = 0
+
+
+@dataclass
+class TaskCheckpoint:
+    task: str
+    step: int
+    max_steps: int
+    last_actions: list[str]
+    active_window: str
+    reason: str
+    timestamp: float
+    history: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -275,6 +226,9 @@ class SkydiveEngine:
         monitor: int = 1,
         use_dom_bridge: bool = True,
         use_macros: bool = True,
+        pure_mouse_keyboard: bool = True,
+        enable_overlay_tools: bool = True,
+        allow_fill_macro: bool = True,
     ):
         self.key = key
         self.provider = provider or "openai_api"
@@ -298,12 +252,23 @@ class SkydiveEngine:
         self.on_step = on_step
         self.on_activity = on_activity
         self.token_budget = token_budget
+        self.pure_mouse_keyboard = bool(pure_mouse_keyboard)
+        self.enable_overlay_tools = bool(enable_overlay_tools)
+        self.allow_fill_macro = bool(allow_fill_macro)
+        self._overlay_tools_enabled = bool(use_overlay and enable_overlay_tools)
+        self._extra_secrets: list[str] = [s for s in (key, gemini_key, deepseek_key) if s]
 
         self._cancel_flag = False
         self._running = False
         self._pause_event = threading.Event()
         self._pause_event.set()  # set = not paused
+        self._user_paused = threading.Event()  # set = indefinitely paused by user
+        self._pause_reason = ""
         self._pause_deadline = 0.0
+        self.last_checkpoint: TaskCheckpoint | None = None
+        self._last_dom_labels: dict[int, str] = {}
+        self._live_task_ctx: dict = {}
+        self._last_focus_wid: int | None = None
         self._steer_queue: queue.Queue[str] = queue.Queue()
         self._pending_zoom_xy: tuple[int, int] | None = None
 
@@ -318,14 +283,20 @@ class SkydiveEngine:
         self.wm = create_desktop_wm()
         self.clip = create_clipboard()
         self.grounder = LocalGrounder()
-        self.dom = ChromeDOMBridge().start() if use_dom_bridge else None
-        self.macros = MacroCache() if use_macros else None
+        if self.pure_mouse_keyboard:
+            self.dom = None
+            self.macros = None
+        else:
+            self.dom = ChromeDOMBridge().start() if use_dom_bridge else None
+            self.macros = MacroCache() if use_macros else None
         self._live_frame_push: Callable[[], None] | None = None
+        mon_rect = self.monitor_rect()
         self.overlay = (
             Overlay(
                 theme_id=theme_id,
                 cursor_style=cursor_style,
                 replace_system_cursor=replace_system_cursor,
+                monitor_rect=mon_rect,
             )
             if use_overlay
             else None
@@ -347,7 +318,13 @@ class SkydiveEngine:
                 else:
                     self.overlay.ripple(screen_xy[0], screen_xy[1], lbl_map.get(atype, atype.title()))
 
-        self.ex = create_executor(scale=self.feed.scale, allow_keys=True, safety=self.safety, on_action=_on_action)
+        self.ex = create_executor(
+            scale=self.feed.scale,
+            allow_keys=True,
+            safety=self.safety,
+            on_action=_on_action,
+            screen_origin=(mon_rect[0], mon_rect[1]),
+        )
 
         self._ws = None
         self._ws_last_used = 0.0
@@ -374,6 +351,73 @@ class SkydiveEngine:
     def is_running(self) -> bool:
         return self._running
 
+    @property
+    def is_paused(self) -> bool:
+        return self._user_paused.is_set()
+
+    def monitor_rect(self) -> tuple[int, int, int, int]:
+        """Return active monitor rectangle (x, y, w, h), tolerating mock ScreenFeed objects."""
+        mr_fn = getattr(self.feed, "monitor_rect", None)
+        if callable(mr_fn):
+            try:
+                mr = mr_fn()
+                if isinstance(mr, (tuple, list)) and len(mr) == 4:
+                    return (int(mr[0]), int(mr[1]), int(mr[2]), int(mr[3]))
+            except Exception:
+                pass
+        raw_x = getattr(self.feed, "screen_x", 0)
+        raw_y = getattr(self.feed, "screen_y", 0)
+        sx = int(raw_x) if isinstance(raw_x, (int, float)) else 0
+        sy = int(raw_y) if isinstance(raw_y, (int, float)) else 0
+        sw = int(getattr(self.feed, "screen_w", 0) or 0)
+        sh = int(getattr(self.feed, "screen_h", 0) or 0)
+        return (sx, sy, sw, sh)
+
+    def _redact(self, text: str) -> str:
+        return safety_policy.redact_secrets(text, self._extra_secrets)
+
+    def _release_inputs_safely(self) -> None:
+        ex = getattr(self, "ex", None)
+        if ex is not None:
+            rel = getattr(ex, "release_all", None)
+            if callable(rel):
+                try:
+                    rel()
+                except Exception:
+                    pass
+        try:
+            restore_system_cursors()
+        except Exception:
+            pass
+
+    def _save_checkpoint(
+        self,
+        task: str,
+        step: int,
+        max_steps: int,
+        last_actions: list[str],
+        reason: str,
+        history: list[str],
+    ) -> TaskCheckpoint:
+        aw_title = ""
+        try:
+            aw = self.wm.active_window()
+            aw_title = aw.title if aw else ""
+        except Exception:
+            pass
+        cp = TaskCheckpoint(
+            task=self._redact(task),
+            step=step,
+            max_steps=max_steps,
+            last_actions=[self._redact(a) for a in last_actions[-8:]],
+            active_window=self._redact(aw_title),
+            reason=self._redact(reason),
+            timestamp=time.time(),
+            history=[self._redact(h) for h in history[-15:]],
+        )
+        self.last_checkpoint = cp
+        return cp
+
     def apply_appearance(self, theme_id: str, cursor_style: str, replace_system_cursor: bool) -> None:
         self.theme_id = theme_id
         self.cursor_style = cursor_style
@@ -390,10 +434,49 @@ class SkydiveEngine:
             except Exception:
                 pass
 
-    # ---- Mid-Stream Speech Interruption & Live Steering -----------------
+    # ---- Pause/Resume, Mid-Stream Speech Interruption & Live Steering ---
+    def pause_task(self, reason: str = "Paused by user") -> None:
+        """Indefinitely pause the active task, releasing inputs and restoring OS cursors."""
+        safe_reason = self._redact(reason or "Paused by user")
+        self._pause_reason = safe_reason
+        self._user_paused.set()
+        self._pause_deadline = 0.0
+        self._pause_event.clear()
+        self._release_inputs_safely()
+        ctx = self._live_task_ctx
+        if ctx:
+            self._save_checkpoint(
+                task=str(ctx.get("task", "")),
+                step=int(ctx.get("step", 0)),
+                max_steps=int(ctx.get("max_steps", 0)),
+                last_actions=list(ctx.get("last_actions") or []),
+                reason=safe_reason,
+                history=list(ctx.get("history") or []),
+            )
+        self._emit_activity("paused", "Paused")
+        if self.overlay:
+            self.overlay.status(f"LiveDesk · {safe_reason}", "#f59e0b")
+            self.overlay.cursor_active(False)
+
+    def clear_checkpoint(self) -> None:
+        """Discard any saved paused/interrupted task checkpoint."""
+        self.last_checkpoint = None
+
+    def resume_task(self) -> None:
+        """Resume an indefinitely paused task cleanly."""
+        self._user_paused.clear()
+        self._pause_reason = ""
+        self._pause_deadline = 0.0
+        self._pause_event.set()
+        if self._running:
+            self._emit_activity("thinking", "Resuming")
+            if self.overlay:
+                self.overlay.status("LiveDesk · Resumed", "#34d399")
+                self.overlay.cursor_active(True, badge="Resuming", thinking=True)
+
     def pause_for_speech(self, reason: str = "Listening...", max_pause_s: float = 3.2) -> None:
         """Temporarily hold upcoming desktop actions while the user speaks mid-task (auto-resumes safely)."""
-        if not self._running:
+        if not self._running or self._user_paused.is_set():
             return
         self._pause_deadline = time.perf_counter() + max(0.8, float(max_pause_s))
         self._pause_event.clear()
@@ -404,6 +487,8 @@ class SkydiveEngine:
 
     def resume_after_speech(self) -> None:
         """Resume a paused desktop task cleanly after a read-only voice interruption."""
+        if self._user_paused.is_set():
+            return
         self._pause_deadline = 0.0
         self._pause_event.set()
         if self._running:
@@ -416,12 +501,13 @@ class SkydiveEngine:
         txt = (instruction or "").strip()
         if not txt:
             return
-        self._pause_deadline = 0.0
         self._steer_queue.put(txt)
-        self._pause_event.set()
-        self._emit_activity("acting", "Steering")
-        if self.overlay:
-            self.overlay.status(f"LiveDesk · Steering: {txt[:32]}", "#f59e0b")
+        if not self._user_paused.is_set():
+            self._pause_deadline = 0.0
+            self._pause_event.set()
+            self._emit_activity("acting", "Steering")
+            if self.overlay:
+                self.overlay.status(f"LiveDesk · Steering: {self._redact(txt)[:32]}", "#f59e0b")
 
     def _drain_steers(self) -> list[str]:
         out: list[str] = []
@@ -437,12 +523,15 @@ class SkydiveEngine:
             raise UserAbort("Stopped by user")
         if self.safety:
             self.safety.check()
-        # Wait smoothly if paused for live user speech — NEVER deadlock forever!
-        while not self._pause_event.is_set():
+        # Indefinite user pause never auto-resumes; short speech pause auto-resumes on deadline/steer.
+        while self._user_paused.is_set() or not self._pause_event.is_set():
             if self._cancel_flag:
                 raise UserAbort("Stopped by user")
             if self.safety:
                 self.safety.check()
+            if self._user_paused.is_set():
+                self._pause_event.wait(timeout=0.05)
+                continue
             if not self._steer_queue.empty():
                 self._pause_event.set()
                 break
@@ -535,8 +624,9 @@ class SkydiveEngine:
 
     def get_live_video_frame(self, max_width: int = 1024):
         """Return crisp live BGRA/BGR desktop frame directly from XShm for WebRTC video track."""
+        mon_x, mon_y, mon_w, mon_h = self.monitor_rect()
         patch, _ = self.feed.crop_screen_rect(
-            (0, 0, self.feed.screen_w, self.feed.screen_h),
+            (mon_x, mon_y, mon_w, mon_h),
             max_width=max_width,
         )
         return patch
@@ -562,11 +652,53 @@ class SkydiveEngine:
         Uses resolution-invariant 0..1000 normalized screen coordinates (x=0..1000 left->right,
         y=0..1000 top->bottom) so WebRTC scaling never shifts click positions — ZERO screenshots!
         """
+        mon_x, mon_y, mon_w, mon_h = self.monitor_rect()
+        vf = ViewFrame(
+            jpeg=None,
+            img_w=1000,
+            img_h=1000,
+            offset_screen=(mon_x, mon_y),
+            img_scale=mon_w / 1000.0,
+            img_scale_y=mon_h / 1000.0,
+            view_desc="Live WebRTC video (0..1000 normalized)",
+            is_window=False,
+            encode_ms=0.0,
+        )
+
+        # Overlay annotations are pointer-independent and run OUTSIDE _live_exec_lock.
+        if name in tools.OVERLAY_TOOL_NAMES:
+            if self._cancel_flag or (self.safety and self.safety.aborted.is_set()):
+                reason = (self.safety.reason if (self.safety and self.safety.aborted.is_set()) else "Stopped by user")
+                return f"Stopped by user: {reason}"
+            if not self._overlay_tools_enabled:
+                return f"Action rejected ({name}): overlay tools are disabled."
+            try:
+                desc, _, _ = self._exec_tool(name, args, vf, 0, "")
+                return desc
+            except _SteerInterrupt:
+                return f"Interrupted for live user steering during {name}."
+            except UserAbort as e:
+                return f"Stopped by user: {e}"
+            except Exception as e:
+                return f"Action error ({name}): {self._redact(str(e))}"
+
+        allowed_live = tools.direct_live_tool_names(
+            pure_mouse_keyboard=self.pure_mouse_keyboard,
+            include_overlay=self._overlay_tools_enabled,
+            include_fill=self.allow_fill_macro,
+        )
+        if name not in allowed_live:
+            if self.pure_mouse_keyboard and name in tools.SHORTCUT_TOOL_NAMES:
+                return f"Tool '{name}' is disabled in Pure Mouse & Keyboard mode"
+            return f"Tool '{name}' is not enabled"
+
         with self._live_exec_lock:
             if self._running:
                 return "A typed task owns the desktop. Stop it before issuing live input."
             try:
                 self._check_interrupt_gate()
+            except _SteerInterrupt:
+                return f"Interrupted for live user steering before {name}."
             except UserAbort as exc:
                 return f"Stopped by user: {exc}"
 
@@ -574,24 +706,14 @@ class SkydiveEngine:
                 self._live_cursor_timer.cancel()
                 self._live_cursor_timer = None
 
-            vf = ViewFrame(
-                jpeg=None,
-                img_w=1000,
-                img_h=1000,
-                offset_screen=(0, 0),
-                img_scale=self.feed.screen_w / 1000.0,
-                img_scale_y=self.feed.screen_h / 1000.0,
-                view_desc="Live WebRTC video (0..1000 normalized)",
-                is_window=False,
-                encode_ms=0.0,
-            )
-
             if name == "read_screen":
                 self._emit_activity("thinking", "Reading screen")
                 try:
                     return self.live_region(**args)
+                except _SteerInterrupt:
+                    return "Interrupted for live user steering during read_screen."
                 except Exception as e:
-                    return f"read_screen error: {e}"
+                    return f"read_screen error: {self._redact(str(e))}"
                 finally:
                     self._schedule_live_cursor_hide(0.2)
 
@@ -599,20 +721,24 @@ class SkydiveEngine:
                 if not (self.dom and self.dom.connected):
                     return "Chrome DOM Bridge not connected; use live video or click_text."
                 snap = self.dom.snapshot()
+                self._cache_dom_labels(snap)
                 return format_dom_block(snap) if snap else "No active Chrome DOM page."
 
             t0 = time.perf_counter()
-            if self.overlay and name not in ("clipboard_get", "clear_screen_drawings", "dom_read"):
+            if self.overlay and name not in ("clipboard_get", "dom_read") and name not in tools.OVERLAY_TOOL_NAMES:
                 self.overlay.cursor_active(True, badge=name.replace("_", " ").title(), thinking=False)
 
             try:
                 desc, kind, cxy = self._exec_tool(name, args, vf, 0, "")
+            except _SteerInterrupt:
+                self._schedule_live_cursor_hide(0.2)
+                return f"Interrupted for live user steering during {name}."
             except UserAbort as e:
                 self._schedule_live_cursor_hide(0.2)
                 return f"Stopped by user: {e}"
             except Exception as e:
                 self._schedule_live_cursor_hide(0.4)
-                return f"Action error ({name}): {e}"
+                return f"Action error ({name}): {self._redact(str(e))}"
 
             # Brief settle so the updated UI is immediately visible on the live WebRTC video stream
             if kind in ("draw_screen", "annotate", "clipboard", "wait", "dom"):
@@ -648,25 +774,43 @@ class SkydiveEngine:
                     return f"{name} ({ms:.0f}ms), no visual change. {hint}"
             return f"{name} ({ms:.0f}ms), {chg}"
 
+    def _cache_dom_labels(self, snap: dict | None) -> None:
+        if not isinstance(snap, dict):
+            return
+        labels: dict[int, str] = {}
+        for el in snap.get("elements") or []:
+            if isinstance(el, dict) and "id" in el:
+                try:
+                    eid = int(el["id"])
+                    lbl = str(el.get("label") or el.get("text") or el.get("aria_label") or el.get("title") or "").strip()
+                    if lbl:
+                        labels[eid] = lbl
+                except Exception:
+                    pass
+        if labels:
+            self._last_dom_labels = labels
+
     def draw_on_screen(self, instruction: str) -> str:
         """Fast 1-turn vision-grounded Skydive on-screen writing & drawing (text/circle/box/arrow/underline)."""
-        if not self.overlay:
+        if not self.overlay or not self._overlay_tools_enabled:
             return "On-screen overlay is disabled in settings."
         if not self._running:
             self.reset_safety()
             self._emit_activity("thinking", "Looking at screen")
         self.feed.grab_now()
         vf, wins, active = self._capture_view(hi_res=True)
-        draw_tools = [t for t in SKYDIVE_TOOLS if t["name"] in ("draw_screen", "annotate", "clear_screen_drawings")]
+        draw_tools = list(tools.OVERLAY_TOOLS)
         prompt_instr = (
             f"You are LiveDesk's Skydive on-screen drawing engine. View: {vf.view_desc} ({vf.img_w}x{vf.img_h} px).\n"
-            "Call one or more draw_screen(...) calls to write text or draw circles, boxes, arrows, or underlines "
+            "Call one or more draw_screen(...) calls to write text or draw circles, boxes, arrows, underlines, pen, marker, or background "
             "directly on top of the screen so the user sees it immediately.\n"
-            "- To write text directly on screen: draw_screen(kind='text', x=..., y=..., x2=0, y2=0, w=0, h=0, text='...', color='amber'|'emerald'|'sky'|'coral'|'white', size=20, duration_s=20)\n"
+            "- To write text directly on screen: draw_screen(kind='text', x=..., y=..., x2=0, y2=0, w=0, h=0, text='...', color='amber'|'emerald'|'sky'|'coral'|'white', size=20, duration_s=20, id='', points='', opacity=0)\n"
             "- To circle a UI element: kind='circle', x=center_x, y=center_y, w=width, h=height (or size=radius), text='short label'\n"
             "- To draw an arrow pointing to an element: kind='arrow', x=tail_x, y=tail_y, x2=tip_x, y2=tip_y, text='short label'\n"
             "- To frame a section: kind='box', x=left, y=top, w=width, h=height, text='short label'\n"
             "- To underline text: kind='underline', x=left, y=bottom, x2=right, y2=bottom, text=''\n"
+            "- To draw freehand/marker strokes: kind='pen'|'marker', points='[[x1,y1],[x2,y2],...]'\n"
+            "- To erase selectively: erase_screen_drawing(id=..., x=..., y=..., w=..., h=..., undo_last=...).\n"
             "Use exact coordinates inside the provided image. Always draw cleanly without overlapping key text."
         )
         drawn: list[str] = []
@@ -751,16 +895,17 @@ class SkydiveEngine:
                 self.luna_model,
             )
             for fn, args in turn.calls:
-                if fn in ("draw_screen", "annotate", "clear_screen_drawings"):
+                if fn in tools.OVERLAY_TOOL_NAMES:
                     desc, _, _ = self._exec_tool(fn, args, vf, len(drawn), "annotate")
                     drawn.append(desc)
         if not self._running:
             self._emit_activity("idle", "")
         if not drawn:
+            mon_x, mon_y, mon_w, mon_h = self.monitor_rect()
             self.overlay.draw_screen(
                 kind="text",
-                x=int(self.feed.screen_w * 0.35),
-                y=int(self.feed.screen_h * 0.22),
+                x=mon_x + int(mon_w * 0.35),
+                y=mon_y + int(mon_h * 0.22),
                 text=instruction[:160],
                 color="amber",
                 size=20,
@@ -769,24 +914,40 @@ class SkydiveEngine:
             return f"Wrote on screen: {instruction[:80]}"
         return f"Drew on screen ({len(drawn)} item(s)): " + "; ".join(drawn[:3])
 
+    def _active_tools_and_prompt(self) -> tuple[list[dict], str]:
+        active_tools = tools.select_skydive_tools(
+            pure_mouse_keyboard=self.pure_mouse_keyboard,
+            include_overlay=self._overlay_tools_enabled,
+            include_fill=self.allow_fill_macro,
+        )
+        instr = (
+            tools.build_mk_system_prompt(self._os_name, include_overlay=self._overlay_tools_enabled)
+            if self.pure_mouse_keyboard
+            else SKYDIVE_SYSTEM.format(os_name=self._os_name)
+        )
+        return active_tools, instr
+
     def warmup(self) -> float:
         """Pre-warm OpenAI WebSocket session + prompt cache (generate=false) + local OCR grounder."""
-        threading.Thread(target=self.grounder.warmup, name="grounder-warmup", daemon=True).start()
+        if not self.pure_mouse_keyboard:
+            threading.Thread(target=self.grounder.warmup, name="grounder-warmup", daemon=True).start()
         if self.provider != "openai_api":
             return 0.0
         t0 = time.perf_counter()
+        active_tools, active_instr = self._active_tools_and_prompt()
+        mode_tag = "mk" if self.pure_mouse_keyboard else "hybrid"
         with self._ws_lock:
             try:
                 self._ensure_ws_fresh()
                 req = {
                     "type": "response.create",
                     "model": self.luna_model,
-                    "instructions": SKYDIVE_SYSTEM.format(os_name=self._os_name),
-                    "tools": SKYDIVE_TOOLS,
+                    "instructions": active_instr,
+                    "tools": active_tools,
                     "tool_choice": "required",
                     "parallel_tool_calls": True,
                     "reasoning": {"effort": self.reasoning_effort},
-                    "prompt_cache_key": f"livedesk-v7-{self.luna_model}-desktop",
+                    "prompt_cache_key": f"livedesk-v7-{self.luna_model}-{mode_tag}-desktop",
                     "generate": False,
                     "store": False,
                     "input": [{"role": "user", "content": [{"type": "input_text", "text": "ready"}]}],
@@ -808,6 +969,7 @@ class SkydiveEngine:
         self.abort("Engine closed")
         if self._live_cursor_timer:
             self._live_cursor_timer.cancel()
+        self._user_paused.clear()
         self._pause_event.set()
         if close_spawned:
             try:
@@ -826,21 +988,59 @@ class SkydiveEngine:
             except Exception:
                 pass
             self._backend = None
-        self.ex.close()
+        self._release_inputs_safely()
+        try:
+            self.ex.close()
+        except Exception:
+            pass
         if getattr(self, "dom", None) is not None:
-            self.dom.stop()
+            try:
+                self.dom.stop()
+            except Exception:
+                pass
         if getattr(self, "grounder", None) is not None:
-            self.grounder.close()
+            try:
+                self.grounder.close()
+            except Exception:
+                pass
         if self.safety:
-            self.safety.stop()
+            try:
+                self.safety.stop()
+            except Exception:
+                pass
         if self.overlay:
-            self.overlay.close()
-        self.clip.close()
-        self.wm.close()
-        self.feed.stop()
+            try:
+                self.overlay.close()
+            except Exception:
+                pass
+        try:
+            self.clip.close()
+        except Exception:
+            pass
+        try:
+            self.wm.close()
+        except Exception:
+            pass
+        feed_close = getattr(self.feed, "close", None)
+        if callable(feed_close):
+            try:
+                feed_close()
+            except Exception:
+                pass
+        else:
+            try:
+                self.feed.stop()
+            except Exception:
+                pass
+        try:
+            restore_system_cursors()
+        except Exception:
+            pass
 
     def reset_safety(self) -> None:
         self._cancel_flag = False
+        self._user_paused.clear()
+        self._pause_reason = ""
         self._pause_deadline = 0.0
         self._pause_event.set()
         self._drain_steers()
@@ -852,10 +1052,18 @@ class SkydiveEngine:
     def abort(self, reason: str = "Stopped by user") -> None:
         """Immediately cancel any running desktop task (callable from UI or voice thread)."""
         self._cancel_flag = True
+        self._user_paused.clear()
+        self._pause_reason = ""
         self._pause_event.set()
         if self.safety:
             self.safety.reason = reason
             self.safety.aborted.set()
+        if self._backend is not None:
+            try:
+                self._backend.cancel()
+            except Exception:
+                pass
+        self._release_inputs_safely()
 
     def describe_screen(self) -> str:
         """Quick 1-shot description of the current screen for GPT-Live voice queries."""
@@ -942,11 +1150,33 @@ class SkydiveEngine:
         """
         return self._read_region_text(question, capture_region(self.feed, x, y, x2, y2))
 
-    def live_region(self, question: str = "", x=0, y=0, x2=1000, y2=1000,
-                    wait_for_change_s: float = 0) -> str | list[dict]:
-        """Return visual evidence in the live tool result, avoiding nested model calls."""
+    def live_region(
+        self,
+        question: str = "",
+        x: int = 0,
+        y: int = 0,
+        x2: int | None = None,
+        y2: int | None = None,
+        w: int | None = None,
+        h: int | None = None,
+        wait_for_change_s: float = 0,
+    ) -> str | list[dict]:
+        """Return visual evidence in the live tool result, avoiding nested model calls.
+
+        Accepts both (x, y, w, h) from LIVE_ONLY_TOOLS and legacy (x, y, x2, y2).
+        """
         start = time.perf_counter()
-        region = watch_region(self.feed, (x, y, x2, y2), self._previous_region,
+        if w is not None and h is not None and x2 is None and y2 is None:
+            bx0 = int(x)
+            by0 = int(y)
+            bx1 = min(1000, bx0 + int(w))
+            by1 = min(1000, by0 + int(h))
+        else:
+            bx0 = int(x)
+            by0 = int(y)
+            bx1 = 1000 if x2 is None else int(x2)
+            by1 = 1000 if y2 is None else int(y2)
+        region = watch_region(self.feed, (bx0, by0, bx1, by1), self._previous_region,
                               float(wait_for_change_s), self._check_interrupt_gate)
         if region is None:
             return "Region unchanged during wait. Use the previous observation or choose a different action."
@@ -1024,14 +1254,16 @@ class SkydiveEngine:
         zoom_screen_xy: tuple[int, int] | None = None,
     ) -> tuple[ViewFrame, list[WindowInfo], WindowInfo | None]:
         t0 = time.perf_counter()
+        mon_x, mon_y, mon_w, mon_h = self.monitor_rect()
         wins = self.wm.list_windows()
         active = next((w for w in wins if w.active), None) or self.wm.active_window()
 
         # 1:1 Native Zoom Crop (zero downscaling! razor-sharp pixel accuracy on tiny UI controls)
         if zoom_screen_xy is not None:
-            zw, zh = 896, 544
-            zx = max(0, min(self.feed.screen_w - zw, int(zoom_screen_xy[0] - zw // 2)))
-            zy = max(0, min(self.feed.screen_h - zh, int(zoom_screen_xy[1] - zh // 2)))
+            zw = min(896, max(1, mon_w))
+            zh = min(544, max(1, mon_h))
+            zx = max(mon_x, min(mon_x + mon_w - zw, int(zoom_screen_xy[0] - zw // 2)))
+            zy = max(mon_y, min(mon_y + mon_h - zh, int(zoom_screen_xy[1] - zh // 2)))
             patch, cscale = self.feed.crop_screen_rect((zx, zy, zw, zh), max_width=zw)
             ph, pw = patch.shape[:2]
             if miss_screen_xy is not None:
@@ -1048,12 +1280,12 @@ class SkydiveEngine:
             )
             return vf, wins, active
 
-        screen_area = self.feed.screen_w * self.feed.screen_h
+        screen_area = mon_w * mon_h
         use_win = (
             self.auto_focus_window
             and active is not None
-            and active.x < self.feed.screen_w and active.x + active.w > 0
-            and active.y < self.feed.screen_h and active.y + active.h > 0
+            and active.x < mon_x + mon_w and active.x + active.w > mon_x
+            and active.y < mon_y + mon_h and active.y + active.h > mon_y
             and (active.w * active.h) <= int(screen_area * 0.68)
         )
         if use_win and active is not None:
@@ -1061,8 +1293,12 @@ class SkydiveEngine:
             # so Luna reads digits/IDs accurately on the first pass without zoom retries!
             min_win = 1024 if self._is_dense_gui(active) else self.window_width
             max_w = max(self.window_width, 1280) if hi_res else max(self.window_width, min_win)
-            ox, oy = max(0, active.x), max(0, active.y)
-            patch, cscale = self.feed.crop_screen_rect(active.rect, max_width=max_w)
+            ox = max(mon_x, active.x)
+            oy = max(mon_y, active.y)
+            ox2 = min(mon_x + mon_w, active.x + active.w)
+            oy2 = min(mon_y + mon_h, active.y + active.h)
+            crop_rect = (ox, oy, max(1, ox2 - ox), max(1, oy2 - oy))
+            patch, cscale = self.feed.crop_screen_rect(crop_rect, max_width=max_w)
             ph, pw = patch.shape[:2]
             if miss_screen_xy is not None:
                 patch = draw_click_marker(patch, (round((miss_screen_xy[0] - ox) / cscale),
@@ -1071,7 +1307,7 @@ class SkydiveEngine:
             vf = ViewFrame(
                 jpeg=jpg, img_w=pw, img_h=ph,
                 offset_screen=(ox, oy), img_scale=cscale,
-                img_scale_y=(min(self.feed.screen_h, active.y + active.h) - oy) / ph,
+                img_scale_y=(oy2 - oy) / ph,
                 view_desc=f'Window "{active.title[:45]}"',
                 is_window=True, encode_ms=(time.perf_counter() - t0) * 1000,
             )
@@ -1079,7 +1315,7 @@ class SkydiveEngine:
 
         target_w = max(self.full_width, 1280) if hi_res else self.full_width
         if target_w != self.feed.model_width or hi_res:
-            patch, cscale = self.feed.crop_screen_rect((0, 0, self.feed.screen_w, self.feed.screen_h), max_width=target_w)
+            patch, cscale = self.feed.crop_screen_rect((mon_x, mon_y, mon_w, mon_h), max_width=target_w)
             ph, pw = patch.shape[:2]
         else:
             f = self.feed.latest()
@@ -1087,11 +1323,14 @@ class SkydiveEngine:
             ph, pw = patch.shape[:2]
             cscale = self.feed.scale
         if miss_screen_xy is not None:
-            patch = draw_click_marker(patch, (round(miss_screen_xy[0] / cscale), round(miss_screen_xy[1] / cscale)))
+            patch = draw_click_marker(
+                patch,
+                (round((miss_screen_xy[0] - mon_x) / cscale), round((miss_screen_xy[1] - mon_y) / cscale)),
+            )
         jpg = encode_jpeg(patch, max(self.quality, 70) if hi_res else self.quality)
         vf = ViewFrame(
             jpeg=jpg, img_w=pw, img_h=ph,
-            offset_screen=(0, 0), img_scale=cscale, img_scale_y=self.feed.screen_h / ph,
+            offset_screen=(mon_x, mon_y), img_scale=cscale, img_scale_y=mon_h / ph,
             view_desc="Full desktop",
             is_window=False, encode_ms=(time.perf_counter() - t0) * 1000,
         )
@@ -1101,19 +1340,23 @@ class SkydiveEngine:
         sy_scale = vf.img_scale_y if vf.img_scale_y is not None else vf.img_scale
         return round(vf.offset_screen[0] + x * vf.img_scale), round(vf.offset_screen[1] + y * sy_scale)
 
+    def _view_to_screen(self, x: float, y: float, vf: ViewFrame) -> tuple[int, int]:
+        return self._to_screen_xy(x, y, vf)
+
     def _to_model_xy(self, x: float, y: float, vf: ViewFrame) -> tuple[float, float]:
         if not (0 <= x <= vf.img_w and 0 <= y <= vf.img_h):
             raise ActionRejected(f"Outside current {vf.img_w}x{vf.img_h} view. Use local coordinates.")
+        mon_x, mon_y, mon_w, mon_h = self.monitor_rect()
         sx, sy = self._to_screen_xy(x, y, vf)
         # Normalized 1000 and rounding at the far edge must stay on this display.
-        sx = min(sx, self.feed.screen_w - 1)
-        sy = min(sy, self.feed.screen_h - 1)
-        return sx / self.feed.scale, sy / self.feed.scale
+        sx = max(mon_x, min(sx, mon_x + mon_w - 1))
+        sy = max(mon_y, min(sy, mon_y + mon_h - 1))
+        return (sx - mon_x) / self.feed.scale, (sy - mon_y) / self.feed.scale
 
     def _pos_tag(self, w: WindowInfo) -> str:
-        sw = self.feed.screen_w
-        if w.w < sw * 0.65:
-            return "LEFT" if (w.x + w.w // 2) < sw // 2 else "RIGHT"
+        mon_x, _, mon_w, _ = self.monitor_rect()
+        if w.w < mon_w * 0.65:
+            return "LEFT" if (w.x + w.w // 2) < (mon_x + mon_w // 2) else "RIGHT"
         return "FULL"
 
     def _format_state(
@@ -1142,27 +1385,27 @@ class SkydiveEngine:
             lines.append(extra_note)
         return "\n".join(lines)
 
-    def _check_risky(self, name: str, args: dict) -> None:
+    def _check_risky(self, name: str, args: dict, target_label: str = "", active_window: str = "") -> None:
         if not self.confirm_risky:
             return
-        reason = None
-        if name == "key" and args.get("keys", "").lower().replace(" ", "") in RISKY_KEYS:
-            reason = f"key({args['keys']})"
-        elif name in ("type", "paste", "fill"):
-            txt = args.get("text", "").lower()
-            for bad in RISKY_TEXTS:
-                if bad in txt:
-                    reason = f"{name} contains '{bad}'"
-                    break
-        if reason:
-            if self.overlay:
-                self.overlay.status(f"LiveDesk · Confirm: {reason}", "#f59e0b")
-            if self.confirm_cb is not None:
-                approved = bool(self.confirm_cb(reason))
+        risky, reason = safety_policy.assess_action_risk(
+            name, args, target_label=target_label, active_window=active_window,
+        )
+        if not risky:
+            return
+        safe_reason = self._redact(reason)
+        if self.overlay:
+            self.overlay.status(f"LiveDesk · Confirm: {safe_reason}", "#f59e0b")
+        if self.confirm_cb is not None:
+            approved = bool(self.confirm_cb(safe_reason))
+        else:
+            stdin_obj = getattr(sys, "stdin", None)
+            if stdin_obj is not None and callable(getattr(stdin_obj, "isatty", None)) and stdin_obj.isatty():
+                approved = input(f"\nConfirm risky action ({safe_reason})? [y/N]: ").strip().lower() == "y"
             else:
-                approved = input(f"\nConfirm risky action ({reason})? [y/N]: ").strip().lower() == "y"
-            if not approved:
-                raise UserAbort(f"Declined risky action: {reason}")
+                approved = False
+        if not approved:
+            raise ActionRejected(f"Declined risky action: {safe_reason}")
 
     # ---- Pre-done() Self-Verification Gate (drives 80%+ complex accuracy)
     def _verify_done_gate(
@@ -1253,19 +1496,20 @@ class SkydiveEngine:
         """Resolve `target` on the native 1:1 display buffer within `vf` (or active window)."""
         if not self.grounder.available:
             raise ActionRejected("Local text grounder unavailable; use click(x,y).")
+        mon_x, mon_y, mon_w, mon_h = self.monitor_rect()
         ox, oy = vf.offset_screen
         sy_scale = vf.img_scale_y if vf.img_scale_y is not None else vf.img_scale
-        vw = max(16, min(self.feed.screen_w - ox, round(vf.img_w * vf.img_scale)))
-        vh = max(16, min(self.feed.screen_h - oy, round(vf.img_h * sy_scale)))
+        vw = max(16, min(mon_x + mon_w - ox, round(vf.img_w * vf.img_scale)))
+        vh = max(16, min(mon_y + mon_h - oy, round(vf.img_h * sy_scale)))
         # When operating on full screen (e.g. Live Video mode), narrow scan to active window first for speed!
         search_rects: list[tuple[int, int, int, int]] = []
         if not vf.is_window and not vf.is_zoom:
             aw = self.wm.active_window()
             if aw is not None and aw.w > 120 and aw.h > 80:
-                ax = max(0, aw.x)
-                ay = max(0, aw.y)
-                aw_w = min(self.feed.screen_w - ax, aw.w)
-                aw_h = min(self.feed.screen_h - ay, aw.h)
+                ax = max(mon_x, aw.x)
+                ay = max(mon_y, aw.y)
+                aw_w = min(mon_x + mon_w - ax, aw.x + aw.w - ax)
+                aw_h = min(mon_y + mon_h - ay, aw.y + aw.h - ay)
                 if aw_w > 100 and aw_h > 60:
                     search_rects.append((ax, ay, aw_w, aw_h))
         full_rect = (ox, oy, vw, vh)
@@ -1286,8 +1530,8 @@ class SkydiveEngine:
                 cache_key=ckey,
             )
             if m is not None:
-                sx = max(0, min(self.feed.screen_w - 1, rect[0] + m.click_x))
-                sy = max(0, min(self.feed.screen_h - 1, rect[1] + m.click_y))
+                sx = max(mon_x, min(mon_x + mon_w - 1, rect[0] + m.click_x))
+                sy = max(mon_y, min(mon_y + mon_h - 1, rect[1] + m.click_y))
                 return sx, sy, f"{m.text!r}[{m.refined}]"
 
         raise ActionRejected(f"Text {target!r} not found on screen; use click(x,y) or zoom(x,y).")
@@ -1302,11 +1546,12 @@ class SkydiveEngine:
         """Scan a tiny ~12 ms native patch around a missed click and report nearby labels."""
         if not self.grounder.available:
             return ""
+        mon_x, mon_y, mon_w, mon_h = self.monitor_rect()
         sx, sy = int(screen_xy[0]), int(screen_xy[1])
-        rx = max(0, sx - 180)
-        ry = max(0, sy - 110)
-        rw = min(self.feed.screen_w - rx, 360)
-        rh = min(self.feed.screen_h - ry, 220)
+        rx = max(mon_x, sx - 180)
+        ry = max(mon_y, sy - 110)
+        rw = min(mon_x + mon_w - rx, 360)
+        rh = min(mon_y + mon_h - ry, 220)
         if rw < 40 or rh < 30:
             return ""
         patch, _ = self.feed.crop_native_rect((rx, ry, rw, rh))
@@ -1318,8 +1563,8 @@ class SkydiveEngine:
         for lbl, px, py in hits:
             gx, gy = rx + px, ry + py
             if normalized:
-                cx = round(gx * 1000 / max(1, self.feed.screen_w))
-                cy = round(gy * 1000 / max(1, self.feed.screen_h))
+                cx = round((gx - mon_x) * 1000 / max(1, mon_w))
+                cy = round((gy - mon_y) * 1000 / max(1, mon_h))
             else:
                 cx = round((gx - vf.offset_screen[0]) / vf.img_scale)
                 cy = round((gy - vf.offset_screen[1]) / sy_scale)
@@ -1330,11 +1575,12 @@ class SkydiveEngine:
         """Fast ~10ms (or <0.3ms cached) semantic label of the control at `screen_xy` for History."""
         if not self.grounder.available:
             return ""
+        mon_x, mon_y, mon_w, mon_h = self.monitor_rect()
         sx, sy = int(screen_xy[0]), int(screen_xy[1])
-        rx = max(0, sx - 130)
-        ry = max(0, sy - 46)
-        rw = min(self.feed.screen_w - rx, 260)
-        rh = min(self.feed.screen_h - ry, 92)
+        rx = max(mon_x, sx - 130)
+        ry = max(mon_y, sy - 46)
+        rw = min(mon_x + mon_w - rx, 260)
+        rh = min(mon_y + mon_h - ry, 92)
         if rw < 24 or rh < 16:
             return ""
         try:
@@ -1344,12 +1590,80 @@ class SkydiveEngine:
         except Exception:
             return ""
 
+    def _paste_with_clipboard_restore(self, txt: str) -> None:
+        """Paste text via clipboard while preserving and restoring prior clipboard text."""
+        prev_clip: str | None = None
+        try:
+            raw_prev = self.clip.get()
+            if isinstance(raw_prev, str):
+                prev_clip = raw_prev
+        except Exception:
+            prev_clip = None
+        try:
+            self.clip.set(txt)
+            time.sleep(0.015)
+            self.ex.run({"type": "key", "keys": "ctrl+v"})
+            time.sleep(0.03)
+        finally:
+            if prev_clip is not None:
+                try:
+                    self.clip.set(prev_clip)
+                except Exception:
+                    pass
+
+    def _check_foreground_for_keyboard(self) -> str:
+        """Check wm.foreground_ready() before keyboard input; warn if focus shifted or hung."""
+        fg_fn = getattr(self.wm, "foreground_ready", None)
+        if not callable(fg_fn):
+            return ""
+        try:
+            res = fg_fn(expected_wid=self._last_focus_wid)
+            if isinstance(res, tuple) and len(res) == 2:
+                ready, aw = res
+                if isinstance(ready, bool) and not ready:
+                    if aw is not None and self._last_focus_wid is not None and isinstance(getattr(aw, "wid", None), int) and int(aw.wid) != int(self._last_focus_wid):
+                        return f" [WARN: focus shifted to '{self._redact(aw.title[:30])}']"
+                    return " [WARN: foreground window not ready]"
+        except Exception:
+            pass
+        return ""
+
+    def _record_focus_wid(self) -> None:
+        try:
+            aw = self.wm.active_window()
+            wid = getattr(aw, "wid", None) if aw is not None else None
+            self._last_focus_wid = int(wid) if isinstance(wid, int) else None
+        except Exception:
+            pass
+
     # ---- Fast tool execution --------------------------------------------
     def _exec_tool(
         self, name: str, args: dict, vf: ViewFrame, batch_idx: int, prev_tag: str = "",
     ) -> tuple[str, str, tuple[int, int] | None]:
         self._check_interrupt_gate()
-        self._check_risky(name, args)
+
+        allowed_names = tools.allowed_skydive_tool_names(
+            pure_mouse_keyboard=self.pure_mouse_keyboard,
+            include_overlay=self._overlay_tools_enabled,
+            include_fill=self.allow_fill_macro,
+        )
+        if name != "done" and name not in allowed_names:
+            if self.pure_mouse_keyboard and name in tools.SHORTCUT_TOOL_NAMES:
+                raise ActionRejected(f"Tool '{name}' is disabled in Pure Mouse & Keyboard mode")
+            raise ActionRejected(f"Tool '{name}' is not enabled")
+
+        active_title = ""
+        if name in ("key", "type", "fill", "paste", "fill_text", "dom_fill", "click", "dclick", "click_text", "dom_click"):
+            try:
+                aw_now = self.wm.active_window()
+                active_title = aw_now.title if aw_now else ""
+            except Exception:
+                active_title = ""
+
+        # Click risk checks run AFTER resolving semantic/target labels below.
+        if name not in ("click", "dclick", "click_text", "dom_click"):
+            self._check_risky(name, args, active_window=active_title)
+
         act_lbl = {
             "dom_click": f"DOM click #{args.get('id','')}",
             "dom_fill": f"DOM fill #{args.get('id','')}",
@@ -1363,10 +1677,12 @@ class SkydiveEngine:
             "open_app": f"Opening {str(args.get('app',''))[:14]}", "open_url": "Opening URL",
             "focus_window": "Switching window", "tile_window": "Tiling",
             "clipboard_get": "Reading clipboard", "annotate": "Annotating",
-            "draw_screen": "Drawing on screen", "clear_screen_drawings": "Clearing screen",
+            "draw_screen": "Drawing on screen", "erase_screen_drawing": "Erasing drawing",
+            "clear_screen_drawings": "Clearing screen",
             "wait": "Waiting",
         }.get(name, name.title())
-        self._emit_activity("acting", act_lbl)
+        if name not in tools.OVERLAY_TOOL_NAMES:
+            self._emit_activity("acting", act_lbl)
 
         if batch_idx > 0:
             if prev_tag in ("open_app", "open_url"):
@@ -1384,7 +1700,10 @@ class SkydiveEngine:
         if name == "dom_click":
             if not (self.dom and self.dom.connected):
                 raise ActionRejected("Chrome DOM Bridge not connected; use click(x,y).")
-            ok, msg = self.dom.click(int(args["id"]))
+            dom_id = int(args["id"])
+            dom_label = str(args.get("label") or self._last_dom_labels.get(dom_id, ""))
+            self._check_risky(name, args, target_label=dom_label, active_window=active_title)
+            ok, msg = self.dom.click(dom_id)
             if not ok:
                 raise ActionRejected(msg)
             return f"dom_click({args['id']} [{msg[:44]}])", "dom", None
@@ -1395,7 +1714,7 @@ class SkydiveEngine:
             ok, msg = self.dom.fill(int(args["id"]), str(args.get("text", "")), bool(args.get("enter", False)))
             if not ok:
                 raise ActionRejected(msg)
-            return f"dom_fill({args['id']},{str(args.get('text',''))[:28]!r})", "dom", None
+            return f"dom_fill({args['id']},{self._redact(str(args.get('text',''))[:28])!r})", "dom", None
 
         if name == "dom_select":
             if not (self.dom and self.dom.connected):
@@ -1411,22 +1730,31 @@ class SkydiveEngine:
             ok, txt = self.dom.read(str(args.get("selector", "")))
             if not ok:
                 raise ActionRejected(txt)
-            return f"dom_read()->{txt[:260]!r}", "clipboard", None
+            return f"dom_read()->{self._redact(txt[:260])!r}", "clipboard", None
 
         if name == "click_text":
+            mon_x, mon_y, _, _ = self.monitor_rect()
             target = str(args.get("target", "") or "").strip()
             near = str(args.get("near", "") or "").strip()
             kind_arg = str(args.get("kind", "auto") or "auto").strip().lower()
             occ = int(args.get("occurrence", 1) or 1)
             sx, sy, mdesc = self._ground_view_target(vf, target, near=near, kind=kind_arg, occurrence=occ)
-            self.ex.run({"type": "click", "x": sx / self.feed.scale, "y": sy / self.feed.scale, "button": "left"})
+            self._check_risky(name, args, target_label=f"{target} {mdesc}".strip(), active_window=active_title)
+            self.ex.run({
+                "type": "click",
+                "x": (sx - mon_x) / self.feed.scale,
+                "y": (sy - mon_y) / self.feed.scale,
+                "button": "left",
+            })
+            self._record_focus_wid()
             return f"click_text({target!r}->{mdesc}@({sx},{sy}))", "click", (sx, sy)
 
         if name == "fill_text":
+            mon_x, mon_y, _, _ = self.monitor_rect()
             target = str(args.get("target", "") or "").strip()
             near = str(args.get("near", "") or "").strip()
             sx, sy, mdesc = self._ground_view_target(vf, target, near=near, kind="input", occurrence=1)
-            mx, my = sx / self.feed.scale, sy / self.feed.scale
+            mx, my = (sx - mon_x) / self.feed.scale, (sy - mon_y) / self.feed.scale
             self.ex.run({"type": "click", "x": mx, "y": my, "button": "left"})
             time.sleep(0.015)
             self.ex.run({"type": "key", "keys": "ctrl+a"})
@@ -1434,19 +1762,19 @@ class SkydiveEngine:
             self.ex.run({"type": "key", "keys": "BackSpace"})
             time.sleep(0.008)
             txt = str(args.get("text", ""))
+            safe_txt = self._redact(txt[:28])
             if len(txt) <= 36 and all(0x20 <= ord(ch) <= 0x7E for ch in txt):
                 typed, interrupted = self._type_interruptible(txt)
                 if interrupted:
-                    return f"fill_text({target!r},PARTIAL:{typed!r})", "type", (sx, sy)
+                    return f"fill_text({target!r},PARTIAL:{self._redact(typed)!r})", "type", (sx, sy)
             else:
-                self.clip.set(txt)
-                time.sleep(0.012)
-                self.ex.run({"type": "key", "keys": "ctrl+v"})
+                self._paste_with_clipboard_restore(txt)
+            self._record_focus_wid()
             if args.get("enter"):
                 time.sleep(0.02)
                 self.ex.run({"type": "key", "keys": "Return"})
-                return f"fill_text({target!r}->{mdesc},{txt[:28]!r},enter=True)", "navigate", (sx, sy)
-            return f"fill_text({target!r}->{mdesc},{txt[:28]!r})", "paste", (sx, sy)
+                return f"fill_text({target!r}->{mdesc},{safe_txt!r},enter=True)", "navigate", (sx, sy)
+            return f"fill_text({target!r}->{mdesc},{safe_txt!r})", "paste", (sx, sy)
 
         if name == "fill":
             mx, my = self._to_model_xy(args["x"], args["y"], vf)
@@ -1459,26 +1787,30 @@ class SkydiveEngine:
             self.ex.run({"type": "key", "keys": "BackSpace"})
             time.sleep(0.008)
             txt = str(args.get("text", ""))
+            safe_txt = self._redact(txt[:28])
             if len(txt) <= 36 and all(0x20 <= ord(ch) <= 0x7E for ch in txt):
                 typed, interrupted = self._type_interruptible(txt)
                 if interrupted:
-                    return f"fill({args['x']},{args['y']}{sem},PARTIAL:{typed!r})", "type", sxy
+                    return f"fill({args['x']},{args['y']}{sem},PARTIAL:{self._redact(typed)!r})", "type", sxy
             else:
-                self.clip.set(txt)
-                time.sleep(0.015)
-                self.ex.run({"type": "key", "keys": "ctrl+v"})
+                self._paste_with_clipboard_restore(txt)
+            self._record_focus_wid()
             if args.get("enter"):
                 time.sleep(0.025)
                 self.ex.run({"type": "key", "keys": "Return"})
-                return f"fill({args['x']},{args['y']}{sem},{txt[:28]!r},enter=True)", "navigate", sxy
-            return f"fill({args['x']},{args['y']}{sem},{txt[:28]!r})", "paste", sxy
+                return f"fill({args['x']},{args['y']}{sem},{safe_txt!r},enter=True)", "navigate", sxy
+            return f"fill({args['x']},{args['y']}{sem},{safe_txt!r})", "paste", sxy
 
         if name in ("click", "dclick", "rclick"):
             mx, my = self._to_model_xy(args["x"], args["y"], vf)
             sxy = self._to_screen_xy(args["x"], args["y"], vf)
             sem = self._semantic_tag_for_xy(sxy) if name in ("click", "dclick") else ""
+            if name in ("click", "dclick"):
+                target_lbl = sem.strip().strip("[]").strip()
+                self._check_risky(name, args, target_label=target_lbl, active_window=active_title)
             kind = {"click": "click", "dclick": "double_click", "rclick": "right_click"}[name]
             self.ex.run({"type": kind, "x": mx, "y": my, "button": "right" if name == "rclick" else "left"})
+            self._record_focus_wid()
             return f"{name}({args['x']},{args['y']}{sem})", kind, sxy
 
         if name == "drag":
@@ -1486,6 +1818,7 @@ class SkydiveEngine:
             mx2, my2 = self._to_model_xy(args["x2"], args["y2"], vf)
             sxy2 = self._to_screen_xy(args["x2"], args["y2"], vf)
             self.ex.run({"type": "drag", "path": [(mx1, my1), (mx2, my2)]})
+            self._record_focus_wid()
             return f"drag({args['x1']},{args['y1']}->{args['x2']},{args['y2']})", "click", sxy2
 
         if name == "scroll":
@@ -1515,21 +1848,22 @@ class SkydiveEngine:
             return f"wait({time.perf_counter() - t_w0:.1f}s of {secs:.1f}s, screen settled)", "wait", None
 
         if name == "type":
+            focus_warn = self._check_foreground_for_keyboard()
             txt = str(args.get("text", ""))
+            safe_txt = self._redact(txt[:38])
             if len(txt) <= 48 and all((0x20 <= ord(ch) <= 0x7E) or ch in ("\n", "\t") for ch in txt):
                 typed, interrupted = self._type_interruptible(txt)
                 if interrupted:
-                    return f"type(PARTIAL:{typed!r})", "type", None
+                    return f"type(PARTIAL:{self._redact(typed)!r}){focus_warn}", "type", None
             else:
-                self.clip.set(txt)
-                time.sleep(0.015)
-                self.ex.run({"type": "key", "keys": "ctrl+v"})
+                self._paste_with_clipboard_restore(txt)
             if args.get("enter"):
                 time.sleep(0.025)
                 self.ex.run({"type": "key", "keys": "Return"})
-            return f"type({txt[:38]!r},enter={args.get('enter')})", "type", None
+            return f"type({safe_txt!r},enter={args.get('enter')}){focus_warn}", "type", None
 
         if name == "paste":
+            focus_warn = self._check_foreground_for_keyboard()
             txt = str(args.get("text", ""))
             if args.get("replace_all"):
                 self.ex.run({"type": "key", "keys": "ctrl+a"})
@@ -1537,11 +1871,12 @@ class SkydiveEngine:
             self.clip.set(txt)
             time.sleep(0.015)
             self.ex.run({"type": "key", "keys": "ctrl+v"})
-            return f"paste({txt[:38]!r})", "paste", None
+            return f"paste({self._redact(txt[:38])!r}){focus_warn}", "paste", None
 
         if name == "key":
+            focus_warn = self._check_foreground_for_keyboard()
             self.ex.run({"type": "key", "keys": args["keys"]})
-            return f"key({args['keys']})", "key", None
+            return f"key({args['keys']}){focus_warn}", "key", None
 
         if name == "open_app":
             app_key = str(args.get("app", "")).strip().lower()
@@ -1550,6 +1885,7 @@ class SkydiveEngine:
                 prev_w = next((w for w in self.wm.list_windows() if w.wid == prev_wid), None)
                 if prev_w is not None:
                     self.wm.activate_wid(prev_wid, wait_s=0.15)
+                    self._record_focus_wid()
                     return f"open_app({args['app']})->already open, focused '{prev_w.title[:36]}' (not relaunched)", "focus_window", None
             ok, msg, win = self.wm.open_app(args["app"], args.get("args", ""))
             if not ok:
@@ -1562,6 +1898,7 @@ class SkydiveEngine:
                 if target_w:
                     self.wm.tile_window(target_w.wid, tile)
                     msg += f" [tiled {tile}]"
+            self._record_focus_wid()
             return f"open_app({args['app']})->{msg}", "open_app", None
 
         if name == "open_url":
@@ -1576,6 +1913,7 @@ class SkydiveEngine:
                     self.wm.activate_wid(win.wid, wait_s=0.2)
                     self.ex.run({"type": "key", "keys": "ctrl+t"})
                     time.sleep(0.12)
+                    self._record_focus_wid()
                     return f"open_url(new_tab)->opened new tab in '{win.title[:36]}'", "open_url", None
             if new_win:
                 ok, msg, _ = self.wm.open_url(url_arg, new_window=True)
@@ -1583,12 +1921,14 @@ class SkydiveEngine:
                 ok, msg, _ = self.wm.open_url(url_arg)
             if not ok:
                 raise ActionRejected(msg)
-            return f"open_url({url_arg[:36]})->{msg}", "open_url", None
+            self._record_focus_wid()
+            return f"open_url({self._redact(url_arg[:36])})->{msg}", "open_url", None
 
         if name == "focus_window":
             w = self.wm.focus_window(args["title"])
             if not w:
                 raise ActionRejected("Window not found")
+            self._record_focus_wid()
             msg = f"focused '{w.title[:36]}'"
             return f"focus_window({args['title']})->{msg}", "focus_window", None
 
@@ -1598,29 +1938,32 @@ class SkydiveEngine:
             ok, msg = self.wm.close_windows_by_query(title_q, all_matching=all_m)
             if not ok:
                 raise ActionRejected(msg)
+            self._record_focus_wid()
             return f"close_window({title_q!r},all={all_m})->{msg}", "close_window", None
 
         if name == "tile_window":
             aw = self.wm.active_window()
             if aw:
                 self.wm.tile_window(aw.wid, args["side"])
+                self._record_focus_wid()
                 return f"tile_window({args['side']})->ok", "tile_window", None
             return "tile_window->none", "tile_window", None
 
         if name == "clipboard_get":
             txt = self.clip.get()
-            return f"clipboard_get()->{txt[:120]!r}", "clipboard", None
+            return f"clipboard_get()->{self._redact(txt[:120])!r}", "clipboard", None
 
         if name == "annotate":
             sxy = self._to_screen_xy(args["x"], args["y"], vf)
+            aid = ""
             if self.overlay:
-                self.overlay.annotate(sxy[0], sxy[1], args["label"], duration_s=14.0)
-            return f"annotate({args['x']},{args['y']},{args['label']!r})", "annotate", None
+                aid = self.overlay.annotate(sxy[0], sxy[1], args["label"], duration_s=14.0) or ""
+            return f"annotate(id={aid},{args['x']},{args['y']},{self._redact(args['label'])!r})", "annotate", None
 
         if name == "draw_screen":
             kind = str(args.get("kind", "text") or "text").lower()
             sxy = self._to_screen_xy(args.get("x", 0), args.get("y", 0), vf)
-            x2_raw, y2_raw = int(args.get("x2", 0) or 0), int(args.get("y2", 0) or 0)
+            x2_raw, y2_raw = float(args.get("x2", 0) or 0), float(args.get("y2", 0) or 0)
             sxy2 = self._to_screen_xy(x2_raw, y2_raw, vf) if (x2_raw or y2_raw) else (0, 0)
             sy_scale = vf.img_scale_y if vf.img_scale_y is not None else vf.img_scale
             sw = round(float(args.get("w", 0) or 0) * vf.img_scale)
@@ -1630,12 +1973,65 @@ class SkydiveEngine:
             txt = str(args.get("text", "") or "")
             color = str(args.get("color", "amber") or "amber")
             dur = float(args.get("duration_s", 18.0))
+            ann_id = str(args.get("id", "") or "").strip()
+            raw_opacity = args.get("opacity", 0)
+            opacity = float(raw_opacity) if raw_opacity not in (None, "") else 0.0
+            if opacity <= 0.0:
+                opacity = 1.0
+            pts_mapped: list[tuple[int, int]] | None = None
+            pts_raw = args.get("points", "")
+            if pts_raw:
+                parsed_pts = None
+                if isinstance(pts_raw, str):
+                    try:
+                        parsed_pts = json.loads(pts_raw)
+                    except Exception as exc:
+                        raise ActionRejected(f"Invalid points JSON for draw_screen: {exc}")
+                elif isinstance(pts_raw, list):
+                    parsed_pts = pts_raw
+                if isinstance(parsed_pts, list):
+                    pts_mapped = [
+                        self._to_screen_xy(float(pt[0]), float(pt[1]), vf)
+                        for pt in parsed_pts
+                        if isinstance(pt, (list, tuple)) and len(pt) >= 2
+                    ]
+            returned_id = ann_id
             if self.overlay:
-                self.overlay.draw_screen(
-                    kind=kind, x=sxy[0], y=sxy[1], x2=sxy2[0], y2=sxy2[1],
-                    w=sw, h=sh, text=txt, color=color, size=sz, duration_s=dur,
+                returned_id = (
+                    self.overlay.draw_screen(
+                        kind=kind,
+                        x=sxy[0],
+                        y=sxy[1],
+                        x2=sxy2[0],
+                        y2=sxy2[1],
+                        w=sw,
+                        h=sh,
+                        text=txt,
+                        color=color,
+                        size=sz,
+                        duration_s=dur,
+                        points=pts_mapped,
+                        ann_id=ann_id,
+                        opacity=opacity,
+                    )
+                    or ann_id
                 )
-            return f"draw_screen({kind},{sxy[0]},{sxy[1]},{txt[:28]!r})", "draw_screen", None
+            return f"draw_screen({kind},id={returned_id},{sxy[0]},{sxy[1]},{self._redact(txt[:28])!r})", "draw_screen", None
+
+        if name == "erase_screen_drawing":
+            ann_id = str(args.get("id", "") or "").strip()
+            undo_last = bool(args.get("undo_last", False))
+            w_raw = float(args.get("w", 0) or 0)
+            h_raw = float(args.get("h", 0) or 0)
+            sx = sy = sw = sh = 0
+            if w_raw > 0 and h_raw > 0:
+                sx, sy = self._to_screen_xy(float(args.get("x", 0) or 0), float(args.get("y", 0) or 0), vf)
+                sy_scale = vf.img_scale_y if vf.img_scale_y is not None else vf.img_scale
+                sw = round(w_raw * vf.img_scale)
+                sh = round(h_raw * sy_scale)
+            if self.overlay:
+                self.overlay.erase(ann_id=ann_id, x=sx, y=sy, w=sw, h=sh, undo_last=undo_last)
+            return f"erase_screen_drawing(id={ann_id!r},rect=({sx},{sy},{sw},{sh}),undo={undo_last})", "draw_screen", None
 
         if name == "clear_screen_drawings":
             if self.overlay:
@@ -1668,7 +2064,11 @@ class SkydiveEngine:
         #     1:1 click_text/fill_text grounding is available!
         #   - Immediately escalates to pixel-exact gpt-6.1-terra Fast on ANY miss/recovery,
         #     or on dense browsers when local text grounding is unavailable.
-        if recovery or (self.high_accuracy_mode and self._is_dense_gui(active) and not self.grounder.available):
+        if recovery or (
+            self.high_accuracy_mode
+            and self._is_dense_gui(active)
+            and (self.pure_mouse_keyboard or not self.grounder.available)
+        ):
             return self.terra_model
         return self.luna_model
 
@@ -1748,37 +2148,91 @@ class SkydiveEngine:
             return "clear_screen_drawings", {}, True, None
         return None
 
+    def resume_from_checkpoint(
+        self,
+        checkpoint: TaskCheckpoint | None = None,
+        extra_instruction: str = "",
+        max_steps: int = 20,
+    ) -> TaskReport:
+        """Resume a paused/aborted/incomplete task from a saved TaskCheckpoint."""
+        cp = checkpoint or self.last_checkpoint
+        if cp is None:
+            raise ValueError("No task checkpoint available to resume.")
+        self.reset_safety()
+        initial_history = list(cp.history)
+        note_parts = [
+            f"RESUMED FROM CHECKPOINT (previous step {cp.step}/{cp.max_steps}, reason: {cp.reason}).",
+            "Continue from the current screen without repeating already completed actions.",
+        ]
+        extra = (extra_instruction or "").strip()
+        if extra:
+            safe_extra = self._redact(extra)
+            initial_history.append(f"RESUME_INSTRUCTION: {safe_extra}")
+            note_parts.append(f"User note: {safe_extra}")
+        return self.run_task(
+            cp.task,
+            max_steps=max_steps,
+            _initial_history=initial_history,
+            _initial_note=" ".join(note_parts),
+        )
+
     # ---- Main task loop -------------------------------------------------
-    def run_task(self, task: str, max_steps: int = 40) -> TaskReport:
+    def run_task(
+        self,
+        task: str,
+        max_steps: int = 40,
+        *,
+        _initial_history: list[str] | None = None,
+        _initial_note: str = "",
+    ) -> TaskReport:
         t_task = time.perf_counter()
         self._cancel_flag = False
+        self._user_paused.clear()
+        self._pause_reason = ""
         self._running = True
         self._pause_event.set()
         self._pending_zoom_xy = None
+        self._last_focus_wid = None
         self._drain_steers()
         self._task_apps = {}
         _log.info("TASK start")
 
-        history: list[str] = []
+        history: list[str] = list(_initial_history) if _initial_history else []
         steps: list[StepLog] = []
         steer_notes: list[str] = []
         steered_count = 0
         tot_in = tot_out = 0
-        recovery_next = False
+        recovery_next = bool(_initial_history)
         terra_sticky = 0
         miss_streak = 0
         miss_xy: tuple[int, int] | None = None
         last_click_xys: list[tuple[int, int]] = []
         prev_sig = ""
-        extra_note = ""
+        extra_note = _initial_note
         verify_retries = 0
         clip_verified = False
         last_clip_val = ""
         recorded_calls: list[tuple[str, dict]] = []
         used_macro = False
+        cur_step = 0
+        last_step_actions: list[str] = []
+        self._live_task_ctx = {
+            "task": task,
+            "step": 0,
+            "max_steps": max_steps,
+            "last_actions": [],
+            "history": history,
+        }
 
         if self._backend is not None:
-            self._backend.reset_task(build_json_system_prompt(self._os_name, self._app_hint))
+            self._backend.reset_task(
+                build_json_system_prompt(
+                    self._os_name,
+                    self._app_hint,
+                    pure_mouse_keyboard=self.pure_mouse_keyboard,
+                    include_overlay=self._overlay_tools_enabled,
+                )
+            )
 
         if self.safety:
             self.safety.arm(True)
@@ -1789,15 +2243,19 @@ class SkydiveEngine:
             self.overlay.status("LiveDesk · Running", "#34d399")
             self.overlay.cursor_active(True, badge="Thinking", thinking=True)
 
+        mon_x, mon_y, _, _ = self.monitor_rect()
+        active_tools, active_instr = self._active_tools_and_prompt()
+        mode_tag = "mk" if self.pure_mouse_keyboard else "hybrid"
+
         try:
-            # 0. Instant zero-token Local Macro Replay for verified repeat workflows!
-            if self.macros is not None:
+            # 0. Instant zero-token Local Macro Replay for verified repeat workflows (hybrid mode only)!
+            if not self.pure_mouse_keyboard and self.macros is not None and not _initial_history:
                 macro_plan = self.macros.lookup(task)
                 if macro_plan:
                     t_m0 = time.perf_counter()
                     vf_dummy = ViewFrame(
                         jpeg=None, img_w=self.full_width, img_h=self.feed.model_h,
-                        offset_screen=(0, 0), img_scale=self.feed.scale,
+                        offset_screen=(mon_x, mon_y), img_scale=self.feed.scale,
                         view_desc="Local macro replay", is_window=False, encode_ms=0.0,
                     )
                     m_acts: list[str] = []
@@ -1826,27 +2284,37 @@ class SkydiveEngine:
                             step=0, model="macro", tier="local", view="macro/0px",
                             first_action_ms=m_ms, model_ms=0.0, exec_ms=m_ms, settle_ms=0.0, encode_ms=0.0,
                             total_ms=m_ms, upload_kb=0.0, in_tokens=0, out_tokens=0, cached_tokens=0,
-                            actions=m_acts, screen_changed=True,
+                            actions=[self._redact(a) for a in m_acts], screen_changed=True,
                         )
                         steps.append(slog)
                         if self.on_step:
                             self.on_step(slog)
                         total_s = time.perf_counter() - t_task
-                        summary = m_clip if m_clip else f"Replayed verified workflow ({len(m_acts)} steps)."
+                        summary = self._redact(m_clip) if m_clip else f"Replayed verified workflow ({len(m_acts)} steps)."
                         if self.overlay:
                             self.overlay.status(f"LiveDesk · Macro {total_s:.2f}s", "#34d399")
                         return TaskReport(task, True, False, summary, round(total_s, 2), steps, 0, 0, 0)
 
             for step in range(max_steps):
+                cur_step = step
+                self._live_task_ctx = {
+                    "task": task,
+                    "step": step,
+                    "max_steps": max_steps,
+                    "last_actions": last_step_actions,
+                    "history": history,
+                }
                 if self.token_budget and tot_in + tot_out >= self.token_budget:
-                    return TaskReport(task, False, False, f"Task token limit reached ({tot_in + tot_out:,} reported).",
+                    reason_msg = f"Task token limit reached ({tot_in + tot_out:,} reported)."
+                    self._save_checkpoint(task, step, max_steps, last_step_actions, reason_msg, history)
+                    return TaskReport(task, False, False, reason_msg,
                                       round(time.perf_counter()-t_task, 2), steps, tot_in, tot_out, steered_count)
                 self._check_interrupt_gate(allow_steer_break=False)
                 new_steers = self._drain_steers()
                 if new_steers:
                     steer_notes.extend(new_steers)
                     steered_count += len(new_steers)
-                    history.append("USER_STEER: " + " | ".join(new_steers))
+                    history.append("USER_STEER: " + " | ".join(self._redact(s) for s in new_steers))
                     recovery_next = True  # use high-precision view when adapting mid-flight!
 
                 self._emit_activity("thinking", "Thinking")
@@ -1863,10 +2331,22 @@ class SkydiveEngine:
                     terra_sticky -= 1
                 model = self._pick_model(use_precision, active_pre)
 
-                local = self._local_start(task, wins_pre) if step == 0 and not steer_notes else None
+                local = None
+                if step == 0 and not steer_notes and not _initial_history:
+                    if self.pure_mouse_keyboard:
+                        cmd_norm = task.strip().rstrip(".!").casefold()
+                        if self._overlay_tools_enabled and cmd_norm in (
+                            "clear screen drawings", "clear drawings", "clear annotations",
+                        ):
+                            local = ("clear_screen_drawings", {}, True, None)
+                    else:
+                        local = self._local_start(task, wins_pre)
+
                 text_only_step0 = local is not None or (
-                    step == 0
+                    not self.pure_mouse_keyboard
+                    and step == 0
                     and not steer_notes
+                    and not _initial_history
                     and self.provider == "openai_api"
                     and self.brain != "terra"
                     and zoom_xy is None
@@ -1883,21 +2363,23 @@ class SkydiveEngine:
                     wins, active = wins_pre, active_pre
                     vf = ViewFrame(
                         jpeg=None, img_w=self.full_width, img_h=self.feed.model_h,
-                        offset_screen=(0, 0), img_scale=self.feed.scale,
+                        offset_screen=(mon_x, mon_y), img_scale=self.feed.scale,
                         view_desc="Text-only fast launch", is_window=False,
                         encode_ms=(time.perf_counter() - t_c0) * 1000,
                     )
                     instr = SKYDIVE_TEXT_STEP0.format(os_name=self._os_name, app_hint=self._app_hint)
                     state_txt = self._format_state(task, wins, active, history, "", steer_notes)
                 else:
-                    # Tier-0 Chrome DOM Bridge: 3ms interactive DOM map -> 0 image upload when clean web UI!
-                    is_chrome = bool(active_pre and any(
-                        b in (active_pre.wm_class + " " + active_pre.title).lower()
-                        for b in ("chrome", "chromium")
-                    ))
+                    # Tier-0 Chrome DOM Bridge (hybrid mode only): 3ms interactive DOM map -> 0 image upload!
                     dom_snap = None
-                    if is_chrome and self.dom is not None and self.dom.connected and zoom_xy is None:
-                        dom_snap = self.dom.snapshot()
+                    if not self.pure_mouse_keyboard:
+                        is_chrome = bool(active_pre and any(
+                            b in (active_pre.wm_class + " " + active_pre.title).lower()
+                            for b in ("chrome", "chromium")
+                        ))
+                        if is_chrome and self.dom is not None and self.dom.connected and zoom_xy is None:
+                            dom_snap = self.dom.snapshot()
+                            self._cache_dom_labels(dom_snap)
                     pure_dom = bool(
                         dom_snap
                         and not dom_snap.get("canvas_heavy")
@@ -1912,17 +2394,17 @@ class SkydiveEngine:
                         wins, active = wins_pre, active_pre
                         vf = ViewFrame(
                             jpeg=None, img_w=self.full_width, img_h=self.feed.model_h,
-                            offset_screen=(0, 0), img_scale=self.feed.scale,
+                            offset_screen=(mon_x, mon_y), img_scale=self.feed.scale,
                             view_desc="Chrome DOM (zero-image fast mode)", is_window=True,
                             encode_ms=0.0,
                         )
                     else:
                         vf, wins, active = self._capture_view(
-                            hi_res=(use_precision or (self._is_dense_gui(active_pre) and not self.grounder.available)),
+                            hi_res=(use_precision or (self._is_dense_gui(active_pre) and (self.pure_mouse_keyboard or not self.grounder.available))),
                             miss_screen_xy=miss_xy if recovery_next else None,
                             zoom_screen_xy=zoom_xy,
                         )
-                    instr = SKYDIVE_SYSTEM.format(os_name=self._os_name)
+                    instr = active_instr
                     state_txt = self._format_state(task, wins, active, history, extra_note, steer_notes, last_clip_val)
                     if dom_block:
                         state_txt += "\n" + dom_block
@@ -2039,13 +2521,13 @@ class SkydiveEngine:
                         "model": model,
                         "instructions": instr,
                         "input": [{"role": "user", "content": content}],
-                        "tools": LAUNCH_TOOLS if text_only_step0 else SKYDIVE_TOOLS,
+                        "tools": LAUNCH_TOOLS if text_only_step0 else active_tools,
                         "tool_choice": "required",
                         "parallel_tool_calls": True,
                         "reasoning": {"effort": step_effort},
                         "store": False,
                         "max_output_tokens": 320,
-                        "prompt_cache_key": f"livedesk-v7-{model}-{'launch' if text_only_step0 else 'desktop'}",
+                        "prompt_cache_key": f"livedesk-v7-{model}-{mode_tag}-{'launch' if text_only_step0 else 'desktop'}",
                     }
                     if self.service_tier and self.service_tier != "default":
                         req["service_tier"] = self.service_tier
@@ -2181,16 +2663,26 @@ class SkydiveEngine:
                     if not extra_note:
                         nearby = self._nearby_hint(miss_xy, vf, normalized=False) if miss_xy else ""
                         nearby_part = f" {nearby}." if nearby else ""
-                        extra_note = (
-                            "RECOVERY: Previous click/fill had NO_VISUAL_CHANGE or repeated the same spot "
-                            "(red crosshair marks where it clicked). Prefer click_text()/fill_text() for labeled "
-                            f"controls, shift accurately onto the target center, or use keyboard navigation.{nearby_part}"
-                        )
+                        if self.pure_mouse_keyboard:
+                            extra_note = (
+                                "RECOVERY: Previous click/fill had NO_VISUAL_CHANGE or repeated the same spot "
+                                "(red crosshair marks where it clicked). Use zoom(x,y) to inspect at 1:1 resolution, "
+                                f"adjust accurately around the red crosshair onto the target center, or use keyboard navigation.{nearby_part}"
+                            )
+                        else:
+                            extra_note = (
+                                "RECOVERY: Previous click/fill had NO_VISUAL_CHANGE or repeated the same spot "
+                                "(red crosshair marks where it clicked). Prefer click_text()/fill_text() for labeled "
+                                f"controls, shift accurately onto the target center, or use keyboard navigation.{nearby_part}"
+                            )
                 elif changed and not repeated_click:
                     miss_streak = 0
 
                 chg_tag = "STEERED" if steered_mid_batch else ("CHANGED" if changed else "NO_VISUAL_CHANGE")
-                history.append(f"s{step}: " + " -> ".join(step_actions) + f" [{chg_tag}]")
+                safe_step_actions = [self._redact(a) for a in step_actions]
+                last_step_actions = list(safe_step_actions)
+                self._live_task_ctx["last_actions"] = last_step_actions
+                history.append(f"s{step}: " + " -> ".join(safe_step_actions) + f" [{chg_tag}]")
 
                 total_ms = wall_req_ms + settle_ms + vf.encode_ms
                 slog = StepLog(
@@ -2199,13 +2691,13 @@ class SkydiveEngine:
                     exec_ms=exec_ms, settle_ms=settle_ms, encode_ms=vf.encode_ms,
                     total_ms=total_ms, upload_kb=upload_kb,
                     in_tokens=in_tok, out_tokens=out_tok, cached_tokens=cached_tok,
-                    actions=step_actions, screen_changed=changed,
+                    actions=safe_step_actions, screen_changed=changed,
                 )
                 steps.append(slog)
                 _log.info(
                     "STEP %d %s %s first=%.0f model=%.0f exec=%.0f settle=%.0f total=%.0f in=%d cached=%d out=%d %s",
                     step, model, view_tag, slog.first_action_ms, model_ms, exec_ms, settle_ms, total_ms,
-                    in_tok, cached_tok, out_tok, " | ".join(a.split("(")[0] for a in step_actions),
+                    in_tok, cached_tok, out_tok, " | ".join(a.split("(")[0] for a in safe_step_actions),
                 )
                 if self.on_step:
                     self.on_step(slog)
@@ -2217,47 +2709,57 @@ class SkydiveEngine:
                     )
 
                 if verify_retries > 2:
-                    return TaskReport(task, False, False, "Could not verify completion after two retries.",
+                    reason_msg = "Could not verify completion after two retries."
+                    self._save_checkpoint(task, step, max_steps, last_step_actions, reason_msg, history)
+                    return TaskReport(task, False, False, reason_msg,
                                       round(time.perf_counter()-t_task, 2), steps, tot_in, tot_out, steered_count)
                 self._check_interrupt_gate(allow_steer_break=False)
                 if done_summary is not None and not had_error and not steered_mid_batch and self._steer_queue.empty():
-                    if self.macros is not None and not used_macro and steered_count == 0 and not local:
+                    if not self.pure_mouse_keyboard and self.macros is not None and not used_macro and steered_count == 0 and not local:
                         self.macros.record(task, recorded_calls)
-                    elif self.macros is not None and not used_macro and steered_count == 0 and local and len(recorded_calls) >= 2:
+                    elif not self.pure_mouse_keyboard and self.macros is not None and not used_macro and steered_count == 0 and local and len(recorded_calls) >= 2:
                         self.macros.record(task, recorded_calls)
                     total_s = time.perf_counter() - t_task
                     if self.overlay:
                         self.overlay.status(f"LiveDesk · Done in {total_s:.2f}s", "#34d399")
                     return TaskReport(
                         task=task, completed=True, aborted=False,
-                        summary=done_summary, total_s=round(total_s, 2),
+                        summary=self._redact(done_summary), total_s=round(total_s, 2),
                         steps=steps, total_in_tokens=tot_in, total_out_tokens=tot_out,
                         steered_count=steered_count,
                     )
 
             total_s = time.perf_counter() - t_task
+            reason_msg = f"Reached max steps ({max_steps})"
+            self._save_checkpoint(task, max_steps, max_steps, last_step_actions, reason_msg, history)
             return TaskReport(
                 task=task, completed=False, aborted=False,
-                summary=f"Reached max steps ({max_steps})", total_s=round(total_s, 2),
+                summary=reason_msg, total_s=round(total_s, 2),
                 steps=steps, total_in_tokens=tot_in, total_out_tokens=tot_out,
                 steered_count=steered_count,
             )
         except UserAbort as e:
             total_s = time.perf_counter() - t_task
+            safe_e = self._redact(str(e))
+            self._save_checkpoint(task, cur_step, max_steps, last_step_actions, f"Stopped by user: {safe_e}", history)
             if self.overlay:
-                self.overlay.status(f"LiveDesk · Stopped: {e}", "#ef4444")
+                self.overlay.status(f"LiveDesk · Stopped: {safe_e}", "#ef4444")
             return TaskReport(
                 task=task, completed=False, aborted=True,
-                summary=f"Stopped by user: {e}", total_s=round(total_s, 2),
+                summary=f"Stopped by user: {safe_e}", total_s=round(total_s, 2),
                 steps=steps, total_in_tokens=tot_in, total_out_tokens=tot_out,
                 steered_count=steered_count,
             )
         finally:
             _log.info("TASK end after %.2fs", time.perf_counter() - t_task)
             self._running = False
+            self._live_task_ctx = {}
             self._ground_batch_key = None
+            self._user_paused.clear()
+            self._pause_reason = ""
             self._pause_deadline = 0.0
             self._pause_event.set()
+            self._release_inputs_safely()
             self.feed.set_active(False)
             if self.safety:
                 self.safety.arm(False)

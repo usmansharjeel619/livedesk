@@ -14,12 +14,14 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
 from .config import CONFIG_DIR
+from .safety_policy import assess_action_risk, contains_secret_or_sensitive_input
 
 MACROS_PATH = CONFIG_DIR / "macros.json"
 
@@ -54,13 +56,18 @@ def is_safe_macro_plan(actions: list[tuple[str, dict[str, Any]]]) -> bool:
     for name, args in actions:
         if name not in SAFE_MACRO_TOOLS:
             return False
+        risky, _ = assess_action_risk(name, args)
+        if risky:
+            return False
         if name == "key":
             k = str(args.get("keys", "")).lower().replace(" ", "")
             if k in RISKY_KEYS:
                 return False
         elif name in ("type", "paste"):
-            txt = str(args.get("text", "")).lower()
-            if any(bad in txt for bad in RISKY_SUBSTRS):
+            txt = str(args.get("text", ""))
+            if any(bad in txt.lower() for bad in RISKY_SUBSTRS):
+                return False
+            if contains_secret_or_sensitive_input(txt):
                 return False
     return True
 
@@ -88,7 +95,7 @@ class MacroCache:
         if not self.path.exists():
             return
         try:
-            raw = json.loads(self.path.read_text())
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
             for entry in raw if isinstance(raw, list) else []:
                 if isinstance(entry, dict) and entry.get("key") and entry.get("actions"):
                     m = SavedMacro(
@@ -103,16 +110,28 @@ class MacroCache:
             self._items.clear()
 
     def save(self) -> None:
+        tmp_name: str | None = None
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             ordered = sorted(self._items.values(), key=lambda m: (m.hits, m.saved_at), reverse=True)[: self.max_entries]
-            self.path.write_text(json.dumps([asdict(m) for m in ordered], indent=2))
+            payload = json.dumps([asdict(m) for m in ordered], indent=2)
+            fd, tmp_name = tempfile.mkstemp(dir=str(self.path.parent), prefix=".macros.", suffix=".tmp")
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(payload)
+                f.flush()
+                os.fsync(f.fileno())
             try:
-                os.chmod(self.path, 0o600)
+                os.chmod(tmp_name, 0o600)
             except Exception:
                 pass
+            os.replace(tmp_name, self.path)
+            tmp_name = None
         except Exception:
-            pass
+            if tmp_name:
+                try:
+                    os.unlink(tmp_name)
+                except Exception:
+                    pass
 
     def lookup(self, task: str) -> list[tuple[str, dict[str, Any]]] | None:
         key = normalize_task_key(task)
@@ -132,6 +151,15 @@ class MacroCache:
             self.save()
 
     def record(self, task: str, actions: list[tuple[str, dict[str, Any]]]) -> bool:
+        if contains_secret_or_sensitive_input(task):
+            return False
+        for name, args in actions:
+            risky, _ = assess_action_risk(name, args)
+            if risky:
+                return False
+            if name in ("type", "paste", "fill", "fill_text", "dom_fill"):
+                if contains_secret_or_sensitive_input(str((args or {}).get("text", ""))):
+                    return False
         if not is_safe_macro_plan(actions):
             return False
         key = normalize_task_key(task)

@@ -45,17 +45,55 @@ def create_clipboard():
     return Clipboard()
 
 
-def create_safety_monitor(move_px: int = 55, watch_mouse: bool = True, watch_esc: bool = True):
+def restore_system_cursors() -> bool:
+    if IS_WINDOWS:
+        from .platform_win import restore_system_cursors as _win_restore
+        return _win_restore()
+    return True
+
+
+def create_safety_monitor(
+    move_px: int = 55,
+    watch_mouse: bool = True,
+    watch_esc: bool = True,
+    watch_keys: bool = True,
+):
     if IS_WINDOWS:
         from .platform_win import WinSafetyMonitor
-        return WinSafetyMonitor(move_px=move_px, watch_mouse=watch_mouse, watch_esc=watch_esc)
+        return WinSafetyMonitor(
+            move_px=move_px,
+            watch_mouse=watch_mouse,
+            watch_esc=watch_esc,
+            watch_keys=watch_keys,
+        )
     from .executor import SafetyMonitor
     return SafetyMonitor(move_px=move_px, watch_mouse=watch_mouse, watch_esc=watch_esc)
 
 
-def create_executor(scale: float, fence=None, allow_keys: bool = True, safety=None, on_action=None):
+def create_executor(
+    scale: float,
+    fence=None,
+    allow_keys: bool = True,
+    safety=None,
+    on_action=None,
+    screen_origin: tuple[int, int] = (0, 0),
+):
     if IS_WINDOWS:
         from .platform_win import WinExecutor
-        return WinExecutor(scale=scale, fence=fence, allow_keys=allow_keys, safety=safety, on_action=on_action)
+        return WinExecutor(
+            scale=scale,
+            fence=fence,
+            allow_keys=allow_keys,
+            safety=safety,
+            on_action=on_action,
+            screen_origin=screen_origin,
+        )
     from .executor import Executor
-    return Executor(scale=scale, fence=fence, allow_keys=allow_keys, safety=safety, on_action=on_action)
+    return Executor(
+        scale=scale,
+        fence=fence,
+        allow_keys=allow_keys,
+        safety=safety,
+        on_action=on_action,
+        screen_origin=screen_origin,
+    )

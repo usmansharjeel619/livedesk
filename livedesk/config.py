@@ -1,14 +1,122 @@
 """Persistent cross-platform configuration for LiveDesk (~/.livedesk/config.json)."""
 from __future__ import annotations
 
+import base64
+import ctypes
 import json
 import os
 import shutil
+import sys
+import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from .safety_policy import contains_secret_or_sensitive_input
+
 CONFIG_DIR = Path.home() / ".livedesk"
 CONFIG_PATH = CONFIG_DIR / "config.json"
+
+_SECRET_FIELDS = ("openai_api_key", "gemini_api_key", "deepseek_api_key")
+_DPAPI_PREFIX = "dpapi:"
+_CRYPTPROTECT_UI_FORBIDDEN = 0x1
+
+if sys.platform == "win32":
+    from ctypes import wintypes
+
+    class _DATA_BLOB(ctypes.Structure):
+        _fields_ = [
+            ("cbData", wintypes.DWORD),
+            ("pbData", ctypes.POINTER(ctypes.c_byte)),
+        ]
+
+    _crypt32 = ctypes.windll.crypt32
+    _kernel32 = ctypes.windll.kernel32
+    _crypt32.CryptProtectData.argtypes = [
+        ctypes.POINTER(_DATA_BLOB),
+        wintypes.LPCWSTR,
+        ctypes.POINTER(_DATA_BLOB),
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(_DATA_BLOB),
+    ]
+    _crypt32.CryptProtectData.restype = wintypes.BOOL
+    _crypt32.CryptUnprotectData.argtypes = [
+        ctypes.POINTER(_DATA_BLOB),
+        ctypes.POINTER(wintypes.LPWSTR),
+        ctypes.POINTER(_DATA_BLOB),
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(_DATA_BLOB),
+    ]
+    _crypt32.CryptUnprotectData.restype = wintypes.BOOL
+    _kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    _kernel32.LocalFree.restype = ctypes.c_void_p
+
+
+def _protect_secret(value: str) -> str:
+    """Encrypt secret with Windows DPAPI on win32; no-op elsewhere or if already protected."""
+    s = str(value or "")
+    if not s or s.startswith(_DPAPI_PREFIX) or sys.platform != "win32":
+        return s
+    try:
+        raw = s.encode("utf-8")
+        buf = ctypes.create_string_buffer(raw, len(raw))
+        in_blob = _DATA_BLOB(len(raw), ctypes.cast(buf, ctypes.POINTER(ctypes.c_byte)))
+        out_blob = _DATA_BLOB()
+        ok = _crypt32.CryptProtectData(
+            ctypes.byref(in_blob),
+            "LiveDeskSecret",
+            None,
+            None,
+            None,
+            _CRYPTPROTECT_UI_FORBIDDEN,
+            ctypes.byref(out_blob),
+        )
+        if not ok:
+            return s
+        try:
+            enc = ctypes.string_at(out_blob.pbData, out_blob.cbData)
+            return _DPAPI_PREFIX + base64.b64encode(enc).decode("ascii")
+        finally:
+            if out_blob.pbData:
+                _kernel32.LocalFree(ctypes.cast(out_blob.pbData, ctypes.c_void_p))
+    except Exception:
+        return s
+
+
+def _unprotect_secret(value: str) -> str:
+    """Decrypt a DPAPI-protected secret on win32; legacy plaintext values pass through unchanged."""
+    s = str(value or "")
+    if not s or not s.startswith(_DPAPI_PREFIX):
+        return s
+    if sys.platform != "win32":
+        return ""
+    try:
+        enc = base64.b64decode(s[len(_DPAPI_PREFIX) :].encode("ascii"))
+        buf = ctypes.create_string_buffer(enc, len(enc))
+        in_blob = _DATA_BLOB(len(enc), ctypes.cast(buf, ctypes.POINTER(ctypes.c_byte)))
+        out_blob = _DATA_BLOB()
+        ok = _crypt32.CryptUnprotectData(
+            ctypes.byref(in_blob),
+            None,
+            None,
+            None,
+            None,
+            _CRYPTPROTECT_UI_FORBIDDEN,
+            ctypes.byref(out_blob),
+        )
+        if not ok:
+            return ""
+        try:
+            raw = ctypes.string_at(out_blob.pbData, out_blob.cbData)
+            return raw.decode("utf-8")
+        finally:
+            if out_blob.pbData:
+                _kernel32.LocalFree(ctypes.cast(out_blob.pbData, ctypes.c_void_p))
+    except Exception:
+        return ""
 
 # Supported execution providers
 PROVIDERS = [
@@ -131,6 +239,9 @@ class LiveDeskConfig:
     use_overlay: bool = True
     use_safety: bool = True
     confirm_risky: bool = True
+    pure_mouse_keyboard: bool = True      # Restrict operator to real mouse & keyboard input (no DOM/shell/CLI shortcuts)
+    enable_overlay_tools: bool = True     # Expose screen drawing/erase overlay tools
+    confirm_risky_actions: bool = True    # Require approval for risky keys/text/clicks via safety_policy
     high_accuracy_mode: bool = True       # Precision zoom recovery + pre-done verification gate
     speech_interrupt: bool = True         # Mid-stream speech barge-in & live task steering
     max_steps: int = 40
@@ -194,20 +305,65 @@ class LiveDeskConfig:
             return (self.primary_model, self.recovery_model or self.primary_model)
         return (self.primary_model or "gpt-6-luna", self.recovery_model or "gpt-6.1-terra")
 
+    def configured_secrets(self) -> list[str]:
+        """Return configured API keys (config + environment) for secret redaction."""
+        candidates = (
+            self.openai_api_key,
+            self.gemini_api_key,
+            self.deepseek_api_key,
+            os.environ.get("OPENAI_API_KEY", ""),
+            os.environ.get("GEMINI_API_KEY", ""),
+            os.environ.get("GOOGLE_API_KEY", ""),
+            os.environ.get("DEEPSEEK_API_KEY", ""),
+        )
+        seen: set[str] = set()
+        out: list[str] = []
+        for c in candidates:
+            s = str(c or "").strip()
+            if s and s not in seen:
+                seen.add(s)
+                out.append(s)
+        return out
+
     def save(self, path: Path = CONFIG_PATH) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(asdict(self), indent=2))
+        data = asdict(self)
+        data["command_history"] = [
+            cmd for cmd in (data.get("command_history") or [])
+            if not contains_secret_or_sensitive_input(str(cmd))
+        ]
+        if sys.platform == "win32":
+            for fld in _SECRET_FIELDS:
+                if data.get(fld):
+                    data[fld] = _protect_secret(str(data[fld]))
+        payload = json.dumps(data, indent=2)
+        fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=".config.", suffix=".tmp")
         try:
-            os.chmod(path, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(payload)
+                f.flush()
+                os.fsync(f.fileno())
+            try:
+                os.chmod(tmp_name, 0o600)
+            except Exception:
+                pass
+            os.replace(tmp_name, path)
         except Exception:
-            pass
+            try:
+                os.unlink(tmp_name)
+            except Exception:
+                pass
+            raise
 
     @classmethod
     def load(cls, path: Path = CONFIG_PATH) -> "LiveDeskConfig":
         if path.exists():
             try:
-                raw = json.loads(path.read_text())
+                raw = json.loads(path.read_text(encoding="utf-8"))
                 valid = {k: v for k, v in raw.items() if k in cls.__dataclass_fields__}
+                for fld in _SECRET_FIELDS:
+                    if fld in valid and valid[fld]:
+                        valid[fld] = _unprotect_secret(str(valid[fld]))
                 return cls(**valid)
             except Exception:
                 pass

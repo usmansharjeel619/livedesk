@@ -14,6 +14,7 @@ import asyncio
 import json
 import os
 import re
+import socket
 import threading
 import time
 from pathlib import Path
@@ -26,7 +27,13 @@ DEFAULT_DOM_PORT = int(os.environ.get("LIVEDESK_DOM_PORT", "18765"))
 DEFAULT_CDP_PORT = int(os.environ.get("LIVEDESK_CDP_PORT", "9222"))
 EXTENSION_DIR = Path(__file__).resolve().parent.parent / "chrome_extension"
 _CONTENT_JS_PATH = EXTENSION_DIR / "content.js"
-_ALLOWED_ORIGINS = [None, re.compile(r"^(?:chrome|moz)-extension://.+$")]
+_ALLOWED_ORIGINS = [re.compile(r"^(?:chrome|moz)-extension://.+$")]
+
+
+def _is_loopback_cdp_ws(url: str) -> bool:
+    """Only allow CDP WebSocket URLs bound to IPv4/IPv6 loopback."""
+    s = str(url or "").strip().lower()
+    return s.startswith(("ws://127.0.0.1:", "ws://[::1]:"))
 
 
 def format_dom_block(snap: dict[str, Any], max_elements: int = 75, max_text_chars: int = 1600) -> str:
@@ -84,6 +91,7 @@ class ChromeDOMBridge:
         self._cdp_ws_url: str = ""
         self._cdp_seq = 0
         self._cdp_last_probe_t = 0.0
+        self._cdp_miss_until = 0.0
         self._cdp_last_ok = False
         self._content_js: str | None = None
 
@@ -100,30 +108,42 @@ class ChromeDOMBridge:
         if self.cdp_port <= 0:
             return None
         now = time.perf_counter()
-        if not force and not self._cdp_last_ok and (now - self._cdp_last_probe_t) < 2.0:
+        if not force and not self._cdp_last_ok and now < self._cdp_miss_until:
             return None
-        self._cdp_last_probe_t = now
         try:
+            # Fast loopback TCP check avoids ~500-700 ms httpx connect overhead on closed Windows ports.
+            with socket.create_connection(("127.0.0.1", self.cdp_port), timeout=0.05):
+                pass
             r = httpx.get(f"http://127.0.0.1:{self.cdp_port}/json/list", timeout=0.25)
             if r.status_code != 200:
                 self._cdp_last_ok = False
+                done_t = time.perf_counter()
+                self._cdp_last_probe_t = done_t
+                self._cdp_miss_until = done_t + 2.0
                 return None
             tabs = r.json() or []
             pages = [
                 t for t in tabs
                 if t.get("type") == "page"
-                and t.get("webSocketDebuggerUrl")
+                and _is_loopback_cdp_ws(str(t.get("webSocketDebuggerUrl") or ""))
                 and not str(t.get("url") or "").startswith(("devtools://", "chrome-extension://"))
             ]
             # Prefer real http/https/file pages over blank NTP tabs
             real = [t for t in pages if not str(t.get("url") or "").startswith(("chrome://", "about:"))]
             pick = real[0] if real else (pages[0] if pages else None)
             if pick:
-                self._cdp_last_ok = True
-                return str(pick["webSocketDebuggerUrl"])
+                ws_url = str(pick["webSocketDebuggerUrl"])
+                if _is_loopback_cdp_ws(ws_url):
+                    self._cdp_last_ok = True
+                    self._cdp_last_probe_t = time.perf_counter()
+                    self._cdp_miss_until = 0.0
+                    return ws_url
         except Exception:
             pass
         self._cdp_last_ok = False
+        done_t = time.perf_counter()
+        self._cdp_last_probe_t = done_t
+        self._cdp_miss_until = done_t + 2.0
         return None
 
     @property
@@ -220,7 +240,7 @@ class ChromeDOMBridge:
     async def _cdp_call(self, op: str, params: dict[str, Any], timeout: float) -> dict[str, Any] | None:
         """Execute a DOM op directly inside Chrome's active tab via local CDP Runtime.evaluate."""
         ws_url = self._probe_cdp_target(force=(self._cdp_ws is None))
-        if not ws_url:
+        if not ws_url or not _is_loopback_cdp_ws(ws_url):
             if self._cdp_ws is not None:
                 try:
                     await self._cdp_ws.close()
@@ -291,20 +311,6 @@ class ChromeDOMBridge:
             self._cdp_ws = None
             self._cdp_ws_url = ""
             return None
-
-    @staticmethod
-    def _verify_origin(connection, request):
-        """Reject connections from regular web pages; allow only chrome-extension:// or local test clients."""
-        try:
-            headers = getattr(request, "headers", None) or {}
-            origin = headers.get("Origin") or headers.get("origin") or ""
-            if origin and not origin.startswith(("chrome-extension://", "moz-extension://")):
-                from websockets.http11 import Response
-                from websockets.datastructures import Headers
-                return Response(403, "Forbidden", Headers([("Content-Type", "text/plain")]), b"Extension origin required")
-        except Exception:
-            pass
-        return None
 
     async def _handle_client(self, ws) -> None:
         with self._ws_lock:

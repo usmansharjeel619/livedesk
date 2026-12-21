@@ -215,6 +215,8 @@ class ScreenFeed:
         self._boost = threading.Event()   # burst to ~33 FPS while settling
         self._ready = threading.Event()
         self._thread = threading.Thread(target=self._run, name="screen-feed", daemon=True)
+        self.screen_x: int = 0
+        self.screen_y: int = 0
         self.screen_w = self.screen_h = 0
         self.model_h = 0
         self.scale = 1.0  # screen pixels per model pixel
@@ -235,10 +237,12 @@ class ScreenFeed:
     def grab_now(self, timeout: float = 0.25, *, require_fresh: bool = False) -> Frame:
         """Wait for a capture started after this request, even during an in-flight grab."""
         start = time.perf_counter()
-        self._wake.set()
         with self._published:
+            prev_seq = self._frame.seq if self._frame is not None else -1
+            self._wake.set()
             fresh = self._published.wait_for(
-                lambda: self._frame is not None and self._frame.t >= start, timeout
+                lambda: self._frame is not None and self._frame.seq > prev_seq and self._frame.t >= start,
+                timeout,
             )
             if self._frame is None or (require_fresh and not fresh):
                 raise TimeoutError("No fresh screen frame available")
@@ -246,7 +250,10 @@ class ScreenFeed:
 
     # ---- lifecycle -------------------------------------------------------
     def start(self) -> "ScreenFeed":
-        self._thread.start()
+        if not self._thread.is_alive():
+            self._stop.clear()
+            self._ready.clear()
+            self._thread.start()
         if not self._ready.wait(5):
             raise RuntimeError("screen capture did not start")
         return self
@@ -254,7 +261,14 @@ class ScreenFeed:
     def stop(self) -> None:
         self._stop.set()
         self._wake.set()
-        self._thread.join(timeout=2)
+        if self._thread.is_alive():
+            self._thread.join(timeout=2)
+
+    def close(self) -> None:
+        self.stop()
+
+    def monitor_rect(self) -> tuple[int, int, int, int]:
+        return (self.screen_x, self.screen_y, self.screen_w, self.screen_h)
 
     def _init_grabber(self):
         import sys
@@ -293,10 +307,14 @@ class ScreenFeed:
         grabber = self._init_grabber()
         try:
             if self.backend == "xshm":
-                self.screen_w, self.screen_h = grabber.width, grabber.height
+                self.screen_x = int(getattr(grabber, "left", 0))
+                self.screen_y = int(getattr(grabber, "top", 0))
+                self.screen_w, self.screen_h = int(grabber.width), int(grabber.height)
             else:
                 sct, mon = grabber
-                self.screen_w, self.screen_h = mon["width"], mon["height"]
+                self.screen_x = int(mon.get("left", 0))
+                self.screen_y = int(mon.get("top", 0))
+                self.screen_w, self.screen_h = int(mon["width"]), int(mon["height"])
 
             self.scale = self.screen_w / self.model_width
             self.model_h = round(self.screen_h / self.scale)
@@ -491,12 +509,13 @@ class ScreenFeed:
         return self.wait_settled_ex(since, quiet_ms=28.0, no_change_ms=105.0, timeout_s=0.7)
 
     def crop_native_rect(self, rect: tuple[int, int, int, int]) -> tuple[np.ndarray, int]:
-        """Grab a native 1:1 pixel copy of screen rect (x, y, w, h) + frame seq for local grounding."""
+        """Grab a native 1:1 pixel copy of virtual-desktop rect (x, y, w, h) + frame seq for local grounding."""
         rx, ry, rw, rh = rect
-        x0 = max(0, min(self.screen_w - 1, rx))
-        y0 = max(0, min(self.screen_h - 1, ry))
-        x1 = max(x0 + 1, min(self.screen_w, rx + rw))
-        y1 = max(y0 + 1, min(self.screen_h, ry + rh))
+        lx, ly = rx - self.screen_x, ry - self.screen_y
+        x0 = max(0, min(self.screen_w - 1, lx))
+        y0 = max(0, min(self.screen_h - 1, ly))
+        x1 = max(x0 + 1, min(self.screen_w, lx + rw))
+        y1 = max(y0 + 1, min(self.screen_h, ly + rh))
         with self._shm_lock:
             seq = self._frame.seq if self._frame is not None else 0
             if self._latest_bgra_ref is not None:
@@ -505,15 +524,16 @@ class ScreenFeed:
         return patch, (self._frame.seq if self._frame is not None else 0)
 
     def crop_screen_rect(self, rect: tuple[int, int, int, int], max_width: int = 800) -> tuple[np.ndarray, float]:
-        """Grab a screen-space rectangle (x, y, w, h) directly from the live XShm buffer.
+        """Grab a virtual-desktop rectangle (x, y, w, h) directly from the live capture buffer.
 
         Returns (bgra_resized, crop_scale) where crop_scale = rect_w / resized_w.
         """
         rx, ry, rw, rh = rect
-        x0 = max(0, min(self.screen_w - 1, rx))
-        y0 = max(0, min(self.screen_h - 1, ry))
-        x1 = max(x0 + 1, min(self.screen_w, rx + rw))
-        y1 = max(y0 + 1, min(self.screen_h, ry + rh))
+        lx, ly = rx - self.screen_x, ry - self.screen_y
+        x0 = max(0, min(self.screen_w - 1, lx))
+        y0 = max(0, min(self.screen_h - 1, ly))
+        x1 = max(x0 + 1, min(self.screen_w, lx + rw))
+        y1 = max(y0 + 1, min(self.screen_h, ly + rh))
         with self._shm_lock:
             if self._latest_bgra_ref is not None:
                 # Resize directly from the protected XShm view. Only the result
@@ -535,7 +555,10 @@ class ScreenFeed:
 
     # ---- model-space helpers --------------------------------------------
     def to_screen(self, x: float, y: float) -> tuple[int, int]:
-        return round(x * self.scale), round(y * self.scale)
+        return self.screen_x + round(x * self.scale), self.screen_y + round(y * self.scale)
+
+    def from_screen(self, sx: float, sy: float) -> tuple[int, int]:
+        return round((sx - self.screen_x) / self.scale), round((sy - self.screen_y) / self.scale)
 
 
 class _ActiveWinQuery:

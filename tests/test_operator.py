@@ -105,7 +105,8 @@ class EngineTests(unittest.TestCase):
                             create_desktop_wm=Mock(return_value=self.wm), create_executor=Mock(),
                             create_clipboard=Mock(), create_backend=Mock()):
             self.engine = SkydiveEngine(provider="codex_sub", use_overlay=False, use_safety=False,
-                                        use_dom_bridge=False, use_macros=False)
+                                        use_dom_bridge=False, use_macros=False,
+                                        pure_mouse_keyboard=False)
         self.addCleanup(self.engine.close)
         self.view = ViewFrame(b"fake", 800, 450, (0, 0), 2, "Test", False, 0)
         self.engine._capture_view = Mock(return_value=(self.view, [self.window], self.window))
@@ -249,11 +250,14 @@ class LiveTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("idle_timeout_s", self.voice._build_live_session_cfg(False, False))
 
     async def test_live_video_has_semantic_grounding_tools(self):
-        cfg = self.voice._build_live_session_cfg(True, True)
+        voice = GPTLiveSession("", on_direct_tool=lambda n, a: "ok", enable_mic=False,
+                               enable_speaker=False, standby_s=15, max_live_steps=2,
+                               pure_mouse_keyboard=False)
+        cfg = voice._build_live_session_cfg(True, True)
         names = {t["name"] for t in cfg["delegation"]["responses"]["tools"]}
         for tool_name in ("dom_snapshot", "dom_click", "dom_fill", "dom_select", "dom_read", "click_text", "fill_text", "read_screen"):
             self.assertIn(tool_name, names)
-        self.assertEqual(self.voice.backend_model, "gpt-6-luna")
+        self.assertEqual(voice.backend_model, "gpt-6-luna")
 
     async def test_early_transcript_speculation_callback(self):
         heard = []
@@ -301,7 +305,8 @@ class DomBridgeMacroAndIconTests(unittest.TestCase):
                                 create_desktop_wm=Mock(return_value=wm), create_executor=Mock(),
                                 create_clipboard=Mock(), create_backend=Mock()):
                 eng = SkydiveEngine(provider="codex_sub", use_overlay=False, use_safety=False,
-                                    use_dom_bridge=False, use_macros=False)
+                                    use_dom_bridge=False, use_macros=False,
+                                    pure_mouse_keyboard=False)
             self.addCleanup(eng.close)
             eng.macros = mc
             rep = eng.run_task("Arrange workspace")
@@ -321,7 +326,7 @@ class DomBridgeMacroAndIconTests(unittest.TestCase):
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
 
-        bridge = ChromeDOMBridge(port=port).start()
+        bridge = ChromeDOMBridge(port=port, cdp_port=0).start()
         self.addCleanup(bridge.stop)
 
         # 1. Untrusted web page Origin must be rejected (HTTP 403)
@@ -487,7 +492,8 @@ class GroundingAndFastPathTests(unittest.TestCase):
                             create_desktop_wm=Mock(return_value=wm), create_executor=Mock(),
                             create_clipboard=Mock(), create_backend=Mock()):
             eng = SkydiveEngine(provider="codex_sub", use_overlay=False, use_safety=False,
-                                use_dom_bridge=False, use_macros=False)
+                                use_dom_bridge=False, use_macros=False,
+                                pure_mouse_keyboard=False)
         self.addCleanup(eng.close)
 
         fn, args, standalone, _ = eng._local_start("Open https://example.com", [])

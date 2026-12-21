@@ -284,6 +284,15 @@ class DesktopWM:
                 return None
             return self._inspect_window_unlocked(active_w[0], active_w[0])
 
+    def foreground_ready(self, expected_wid: int | None = None) -> tuple[bool, WindowInfo | None]:
+        """Check whether the foreground window matches expectations and is available."""
+        aw = self.active_window()
+        if aw is None:
+            return False, None
+        if expected_wid is not None and int(aw.wid) != int(expected_wid):
+            return False, aw
+        return True, aw
+
     def activate_wid(self, wid: int, wait_s: float = 0.25) -> bool:
         ev = _XClientMessageEvent()
         ev.type = 33  # ClientMessage
