@@ -1,37 +1,48 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="820" height="484" viewBox="0 0 820 484" role="img" aria-label="LiveDesk speed: research request 81.9 s before, 13.2 s with Codex and 9.2 s with Claude Code now; model round 5.5 s before, 1.8 s and 1.1 s now">
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="466" viewBox="0 0 820 466" role="img" aria-label="LiveDesk task times from under 0.01 s to 13.6 s">
 <style>
 text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;fill:#191919}
 .h{font-size:17px;font-weight:600} .s{font-size:13px;fill:#666666} .l{font-size:14px;font-weight:600}
 .n{font-size:12px;fill:#666666} .v{font-size:14px;font-weight:600} .f{font-size:11px;fill:#666666}
 </style>
-<rect x="0.5" y="0.5" width="819" height="483" rx="12" fill="#ffffff" stroke="#e3e3e3"/>
-<text x="28" y="44" class="h">One research request, start to finish</text>
-<text x="28" y="64" class="s">“Open my Google doc, search AI news in a new tab, write a report in the doc”</text>
-<text x="28" y="101" class="l">Before</text>
-<text x="28" y="117" class="n">Codex, 12 model rounds</text>
-<rect x="300" y="88" width="420" height="20" rx="4" fill="#8f8f8f"/>
-<text x="728" y="103" class="v">81.9 s</text>
-<text x="28" y="147" class="l">Now · Codex</text>
-<text x="28" y="163" class="n">gpt-6-luna, median of 3</text>
-<rect x="300" y="134" width="68" height="20" rx="4" fill="#257de0"/>
-<text x="376" y="149" class="v">13.2 s</text>
-<text x="28" y="193" class="l">Now · Claude Code</text>
-<text x="28" y="209" class="n">sonnet, median of 3</text>
-<rect x="300" y="180" width="47" height="20" rx="4" fill="#257de0"/>
-<text x="355" y="195" class="v">9.2 s</text>
-<text x="28" y="256" class="h">One model round (look at the screen, decide, act)</text>
-<text x="28" y="276" class="s">Median time per round</text>
-<text x="28" y="313" class="l">Before</text>
-<text x="28" y="329" class="n">Codex, new thread every round</text>
-<rect x="300" y="300" width="420" height="20" rx="4" fill="#8f8f8f"/>
-<text x="728" y="315" class="v">5.5 s</text>
-<text x="28" y="359" class="l">Now · Codex</text>
-<text x="28" y="375" class="n">one warm thread per task</text>
-<rect x="300" y="346" width="137" height="20" rx="4" fill="#257de0"/>
-<text x="445" y="361" class="v">1.8 s</text>
-<text x="28" y="405" class="l">Now · Claude Code</text>
-<text x="28" y="421" class="n">one warm process per task</text>
-<rect x="300" y="392" width="84" height="20" rx="4" fill="#257de0"/>
-<text x="392" y="407" class="v">1.1 s</text>
-<text x="28" y="458" class="f">Before: one session on the real Google pages. Now: tests/research_bench.py on an isolated display with local stand-in pages,</text><text x="28" y="472" class="f">which load instantly; real pages take longer. Raw runs in results/. Same machine, 21 Dec 2026.</text>
+<rect x="0.5" y="0.5" width="819" height="465" rx="12" fill="#ffffff" stroke="#e3e3e3"/>
+<line x1="330" y1="80" x2="330" y2="430" stroke="#ececec"/>
+<text x="330" y="444" class="n" text-anchor="middle">0 s</text>
+<line x1="466" y1="80" x2="466" y2="430" stroke="#ececec"/>
+<text x="466" y="444" class="n" text-anchor="middle">5 s</text>
+<line x1="601" y1="80" x2="601" y2="430" stroke="#ececec"/>
+<text x="601" y="444" class="n" text-anchor="middle">10 s</text>
+<text x="28" y="40" class="h">LiveDesk: time to finish real desktop tasks</text>
+<text x="28" y="60" class="s">Start to finish, including every model call, click and keystroke</text>
+<text x="28" y="97" class="l">Exact command</text>
+<text x="28" y="113" class="n">“next tab”, no model call</text>
+<rect x="330" y="84" width="3" height="20" rx="4" fill="#257de0"/>
+<text x="341" y="99" class="v">&lt; 0.01 s</text>
+<text x="28" y="141" class="l">Wikipedia lookup</text>
+<text x="28" y="157" class="n">open the page, answer the question</text>
+<rect x="330" y="128" width="76" height="20" rx="4" fill="#257de0"/>
+<text x="414" y="143" class="v">2.8 s</text>
+<text x="28" y="185" class="l">Tile windows + draw</text>
+<text x="28" y="201" class="n">arrange two apps, circle a key</text>
+<rect x="330" y="172" width="103" height="20" rx="4" fill="#257de0"/>
+<text x="441" y="187" class="v">3.8 s</text>
+<text x="28" y="229" class="l">Shopping checkout</text>
+<text x="28" y="245" class="n">2 items, coupon, place order</text>
+<rect x="330" y="216" width="223" height="20" rx="4" fill="#257de0"/>
+<text x="561" y="231" class="v">8.2 s</text>
+<text x="28" y="273" class="l">Setup wizard</text>
+<text x="28" y="289" class="n">3 pages of settings</text>
+<rect x="330" y="260" width="231" height="20" rx="4" fill="#257de0"/>
+<text x="569" y="275" class="v">8.5 s</text>
+<text x="28" y="317" class="l">Docs research report</text>
+<text x="28" y="333" class="n">new tab, search, read, write report</text>
+<rect x="330" y="304" width="250" height="20" rx="4" fill="#257de0"/>
+<text x="588" y="319" class="v">9.2 s</text>
+<text x="28" y="361" class="l">Multi-app calculation</text>
+<text x="28" y="377" class="n">compute, copy, save, check file</text>
+<rect x="330" y="348" width="263" height="20" rx="4" fill="#257de0"/>
+<text x="601" y="363" class="v">9.7 s</text>
+<text x="28" y="405" class="l">Dense order form</text>
+<text x="28" y="421" class="n">8 fields, dropdowns, radio, submit</text>
+<rect x="330" y="392" width="369" height="20" rx="4" fill="#257de0"/>
+<text x="707" y="407" class="v">13.6 s</text>
 </svg>
