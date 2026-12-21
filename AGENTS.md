@@ -128,12 +128,19 @@ Done on the owner's Linux PC at `/mnt/4TB_Storage/livedesk` after comparing with
 
 ## Website and publicity (21 December 2026)
 
-- Public page claims must be backed by the repo or a cited source. Keep "Skydive" out of the H1 and images.
-- The Skydive facts on the page were checked on 21 December 2026. Recheck after 2 January 2027 (its promo ends).
-- Don't use `paint-help.png` or `paint-draw.png` in publicity: jspaint.app's seasonal theme shows a Grinch.
-- Posting anywhere needs the owner's approval. Hacker News bans AI-written posts; write those by hand.
-- Open before a wider launch: README claims about Skydive speed and usage caps, a release tag, a demo video,
-  a live test on Windows.
+- README and site are product pages (owner's request): no dates, test-diary wording, failed runs or success rates in
+  the copy. Claims must still be backed by the repo. Keep "Skydive" out of the H1 and images.
+- Benchmarks and media come from `results/benchmark-poltermouse.json` and `docs/assets/demo-poltermouse/`
+  (Linux ARM64 server, Xvfb, default Pure Mouse & Keyboard mode, `claude_code` / `sonnet`): 9 of 10 passed.
+  The slide deck failed, so don't advertise presentations.
+- Recheck the Skydive facts after 2 January 2027. Posting anywhere needs the owner's approval; Hacker News bans
+  AI-written posts.
+
+## Open bugs (found in the 21 December 2026 run)
+
+- The app's own Escape presses can trigger the "Double Escape" stop (`SafetyMonitor`, `poltermouse/executor.py`).
+- After a typed correction, a key press can go to the app's own command bar.
+- Claude Code backend: the model signed an email with a name that seems to come from the CLI account (unconfirmed).
 
 ## Known issues on Windows
 

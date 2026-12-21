@@ -1,14 +1,15 @@
 # Poltermouse
 
-> Poltermouse is a free MIT-licensed AI desktop operator for Linux (X11) and Windows. It is an independent open-source alternative to OpenAI Skydive.
+> MIT-licensed desktop assistant for Linux (X11) and Windows (beta). It takes voice or text requests, clicks, types and draws on screen. It is an independent alternative to OpenAI Skydive.
 
-It takes typed or spoken requests, sees the screen, clicks, types and draws. Install from source with Python 3.12. Provider costs and limits apply. Windows has passed offline tests only on this revision. The Linux screenshots use Claude Code sonnet in Full mode. The default is Pure Mouse & Keyboard.
+Install from source with Python 3.12. Choose a signed-in Claude Code, Codex or Gemini CLI, or enter an API key for OpenAI, Gemini or DeepSeek. Provider costs and limits apply. Press Esc twice to stop. Poltermouse asks before purchases, account deletion, factory resets and destructive shell commands it recognizes. Everyday actions, including Send and Delete, run without prompts. Keep an eye on the screen because it can miss a label. Screenshots go to the model provider you choose.
 
 ## Resources
 
 - [Installation](https://usmansharjeel619.github.io/poltermouse/#install)
 - [Safety and privacy](https://usmansharjeel619.github.io/poltermouse/#safety)
+- [Demos](https://usmansharjeel619.github.io/poltermouse/#demos)
+- [Task times](https://usmansharjeel619.github.io/poltermouse/#benchmarks) — Claude Code (Sonnet), 2-core Linux machine, default mode.
+- [Full results](https://github.com/usmansharjeel619/poltermouse/blob/main/results/benchmark-poltermouse.json)
 - [Comparison](https://usmansharjeel619.github.io/poltermouse/#compare)
-- [Source](https://github.com/usmansharjeel619/poltermouse)
-- [Linux test results](https://github.com/usmansharjeel619/poltermouse/blob/main/results/realworld-20261221.json)
-- [Feedback](https://github.com/usmansharjeel619/poltermouse/issues)
+- [Source and README](https://github.com/usmansharjeel619/poltermouse)

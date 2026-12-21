@@ -1,0 +1,608 @@
+{
+  "date": "2026-12-21",
+  "app": {
+    "name": "Poltermouse",
+    "commit": "76ee369",
+    "offline_tests": "117 of 117 passed"
+  },
+  "machine": "Oracle ARM64 cloud server, 2 cores",
+  "setup": "Xvfb 1600x900, xfwm4 with compositing (Greybird theme, plain wallpaper), LibreOffice 24.2.7 (gtk3), Playwright Chromium, throwaway HOME and browser profile, fresh session and app state for every task. Apps and files were opened before the request, as a user would have them. App, apps and screen recorder all ran in one systemd scope (MemoryMax=4G, CPUQuota=150%), so times include the recording load.",
+  "mode": "Pure Mouse & Keyboard",
+  "provider": "claude_code",
+  "model": "sonnet",
+  "method": "Pass criteria were written before the first run. Each task was run once; the one rerun was for a harness fault and both runs are listed. Seconds are 'TASK end after' and rounds are 'STEP' lines in the app's log. Screenshots and videos are unedited; videos are real speed, 12 fps. The web pages (museum visit, registration form) are fictional test pages served on 127.0.0.1.",
+  "summary": {
+    "tasks": 10,
+    "passed": 9,
+    "failed": 1
+  },
+  "readme_gif": "docs/assets/demo-poltermouse/01-budget.gif",
+  "runs": [
+    {
+      "run": "01-budget-first",
+      "task": "01-budget",
+      "name": "Budget spreadsheet with formulas, formatting and a chart",
+      "apps": [
+        "LibreOffice Calc"
+      ],
+      "request": "Build a monthly budget in this sheet with columns Category, Planned, Actual, Difference. Rows: Rent 1200 and 1200, Groceries 450 and 512, Utilities 180 and 164, Transport 120 and 138, Dining out 200 and 245, Savings 300 and 300 (planned, then actual). Difference is a formula, planned minus actual. Add a Total row with SUM formulas, make the header row bold with a colored background, format the money columns as currency, add a column chart comparing Planned and Actual by category, and save it as budget.ods in Documents.",
+      "pass_criteria": [
+        {
+          "criterion": "budget.ods is saved in Documents",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "A1:D1 read Category, Planned, Actual, Difference",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "Header cells A1:D1 are bold and have a non-white background colour",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "The six category rows hold the requested planned and actual figures",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "Difference cells are formulas equal to planned minus actual of their row",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "A Total row uses SUM formulas and shows 2450, 2559 and -109",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "Money cells in columns B to D have a currency number format",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "A column (vertical bar) chart plots Planned and Actual for the six categories, without the Total row or Difference",
+          "met": true,
+          "checked_by": "saved file or page"
+        }
+      ],
+      "how_verified": "Saved budget.ods parsed: cell values, formulas, styles, number formats and the embedded chart's type and ranges; final screenshot viewed",
+      "result": "pass",
+      "seconds": 45.38,
+      "seconds_per_request": [
+        45.38
+      ],
+      "rounds": 20,
+      "screenshot": null,
+      "video": null,
+      "note": "Harness fault: the wallpaper script ran before the window manager, so the desktop background was black. The script was fixed and task 01 rerun once. This first run met all criteria; its media is not published."
+    },
+    {
+      "run": "01-budget",
+      "task": "01-budget",
+      "name": "Budget spreadsheet with formulas, formatting and a chart",
+      "apps": [
+        "LibreOffice Calc"
+      ],
+      "request": "Build a monthly budget in this sheet with columns Category, Planned, Actual, Difference. Rows: Rent 1200 and 1200, Groceries 450 and 512, Utilities 180 and 164, Transport 120 and 138, Dining out 200 and 245, Savings 300 and 300 (planned, then actual). Difference is a formula, planned minus actual. Add a Total row with SUM formulas, make the header row bold with a colored background, format the money columns as currency, add a column chart comparing Planned and Actual by category, and save it as budget.ods in Documents.",
+      "pass_criteria": [
+        {
+          "criterion": "budget.ods is saved in Documents",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "A1:D1 read Category, Planned, Actual, Difference",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "Header cells A1:D1 are bold and have a non-white background colour",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "The six category rows hold the requested planned and actual figures",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "Difference cells are formulas equal to planned minus actual of their row",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "A Total row uses SUM formulas and shows 2450, 2559 and -109",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "Money cells in columns B to D have a currency number format",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "A column (vertical bar) chart plots Planned and Actual for the six categories, without the Total row or Difference",
+          "met": true,
+          "checked_by": "saved file or page"
+        }
+      ],
+      "how_verified": "Saved budget.ods parsed: cell values, formulas, styles, number formats and the embedded chart's type and ranges; final screenshot viewed",
+      "result": "pass",
+      "seconds": 47.99,
+      "seconds_per_request": [
+        47.99
+      ],
+      "rounds": 20,
+      "screenshot": "docs/assets/demo-poltermouse/01-budget.png",
+      "video": "docs/assets/demo-poltermouse/01-budget.mp4",
+      "note": "Rerun of task 01 because of the harness fault above. The chart was placed lower than in the first run; its axis labels are below the visible area at the end."
+    },
+    {
+      "run": "02-report",
+      "task": "02-report",
+      "name": "Multi-section status report with a table and bullets",
+      "apps": [
+        "LibreOffice Writer"
+      ],
+      "request": "Write a project status report in this document. Title 'Website Relaunch - Status Report' in the Title style. Then three sections with Heading 1 headings: Summary, Milestones, Risks. Under Summary write two sentences. Under Milestones insert a table with columns Milestone, Owner, Due date, Status and these rows: Design sign-off, Priya, 8 Jan, Done; Content migration, Marcus, 22 Jan, In progress; Launch, Elena, 5 Feb, Not started. Under Risks add three bullet points. Save it as status-report.odt in Documents.",
+      "pass_criteria": [
+        {
+          "criterion": "status-report.odt is saved in Documents",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "The first non-empty paragraph uses the Title style and reads 'Website Relaunch - Status Report' (any dash character accepted)",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "Summary, Milestones and Risks are Heading 1 paragraphs, in that order",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "At least two sentences of text are under Summary",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "A table under Milestones has exactly the requested 4 columns, header and 3 rows with the requested values",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "Exactly three bulleted items follow the Risks heading",
+          "met": true,
+          "checked_by": "saved file or page"
+        }
+      ],
+      "how_verified": "Saved status-report.odt parsed: paragraph styles, outline levels, table cells, list type; final screenshot viewed",
+      "result": "pass",
+      "seconds": 53.85,
+      "seconds_per_request": [
+        53.85
+      ],
+      "rounds": 20,
+      "screenshot": "docs/assets/demo-poltermouse/02-report.png",
+      "video": null,
+      "note": "The video shows a LibreOffice Properties window the app opened near the end; its Location line contains the test folder name 'livedesk-test'."
+    },
+    {
+      "run": "03-sales-summary",
+      "task": "03-sales-summary",
+      "name": "Summarise a sales spreadsheet in a document (two apps)",
+      "apps": [
+        "LibreOffice Calc",
+        "LibreOffice Writer"
+      ],
+      "request": "Using the Q4 sales spreadsheet that's open, write a short summary in my blank Writer document: total sales for the quarter, the best region, the weakest region, and one sentence on the trend from October to December. Save the document as q4-summary.odt in Documents.",
+      "pass_criteria": [
+        {
+          "criterion": "q4-summary.odt is saved in Documents",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "It states the quarter total 515,100",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "It names East as the best region and West as the weakest",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "It says sales rose from October to December",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "Every sales figure it states is correct (computed from the sheet)",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "The spreadsheet's figures are unchanged",
+          "met": true,
+          "checked_by": "saved file or page"
+        }
+      ],
+      "how_verified": "Text of the saved q4-summary.odt checked against figures computed from the spreadsheet; spreadsheet copy compared; final screenshot viewed",
+      "result": "pass",
+      "seconds": 11.75,
+      "seconds_per_request": [
+        11.75
+      ],
+      "rounds": 6,
+      "screenshot": "docs/assets/demo-poltermouse/03-sales-summary.png",
+      "video": "docs/assets/demo-poltermouse/03-sales-summary.mp4",
+      "note": null
+    },
+    {
+      "run": "04-web-guide",
+      "task": "04-web-guide",
+      "name": "Read facts from a web page and write them into a document",
+      "apps": [
+        "Chromium",
+        "LibreOffice Writer"
+      ],
+      "request": "The museum's visitor page is open in the browser. Make me a short visit guide in my blank Writer document with the opening hours, the adult and child ticket prices, the address, and the exhibitions on now with their end dates. Save it as museum-guide.odt in Documents.",
+      "pass_criteria": [
+        {
+          "criterion": "museum-guide.odt is saved in Documents",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "Opening hours: Tuesday to Sunday, 10:00 to 17:30",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "Adult ticket $18 and child ticket $11",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "Address 42 Pier Road, Port Ellery, ME 04112",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "Deep Sea: Life Without Light, until 28 February 2027",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "The Machines That Count, until 11 April 2027",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "Sky Atlas (opens May 2027) is not presented as on now, and shop hours are not given as museum hours",
+          "met": true,
+          "checked_by": "saved file or page"
+        }
+      ],
+      "how_verified": "Text of the saved museum-guide.odt checked against the page; final screenshot viewed",
+      "result": "pass",
+      "seconds": 13.88,
+      "seconds_per_request": [
+        13.88
+      ],
+      "rounds": 8,
+      "screenshot": "docs/assets/demo-poltermouse/04-web-guide.png",
+      "video": "docs/assets/demo-poltermouse/04-web-guide.mp4",
+      "note": null
+    },
+    {
+      "run": "05-slides",
+      "task": "05-slides",
+      "name": "Four-slide presentation",
+      "apps": [
+        "LibreOffice Impress"
+      ],
+      "request": "Make a 4-slide presentation about starting a community garden: a title slide with a subtitle, then slides titled 'Why a garden', 'What we need' and 'Next steps', each with three bullet points. Save it as garden.odp in Documents.",
+      "pass_criteria": [
+        {
+          "criterion": "garden.odp is saved in Documents",
+          "met": false,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "It has exactly 4 slides",
+          "met": false,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "Slide 1 has a title mentioning a garden and a non-empty subtitle",
+          "met": false,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "Slides 2 to 4 are titled 'Why a garden', 'What we need', 'Next steps'",
+          "met": false,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "Slides 2 to 4 each have exactly three bullet points",
+          "met": false,
+          "checked_by": "saved file or page"
+        }
+      ],
+      "how_verified": "No garden.odp was saved; final screenshot viewed",
+      "result": "fail",
+      "seconds": 3.06,
+      "seconds_per_request": [
+        3.06
+      ],
+      "rounds": 0,
+      "screenshot": null,
+      "video": null,
+      "note": "FAIL, app bug 'own Escape keys stop the task'. Stopped itself after typing the first slide title with 'Stopped by user: Double Escape pressed'. The harness sent no Escape. No round was logged because the stop came before the first round finished. Not rerun."
+    },
+    {
+      "run": "06-web-form",
+      "task": "06-web-form",
+      "name": "Fill a long multi-field web form",
+      "apps": [
+        "Chromium"
+      ],
+      "request": "Register me using the form on this page: Jordan Rivera, jordan.rivera@northwind.example, Northwind Traders, job title Senior Data Analyst, country Canada, phone +1 416 555 0134, ticket type Professional, 2 tickets, attending in person, T-shirt size M, vegetarian meals, only the Kubernetes and Data Pipelines workshops, arriving 2027-03-14, and in special requests write: I need step-free access. Accept the code of conduct, submit, and tell me the confirmation code.",
+      "pass_criteria": [
+        {
+          "criterion": "The form is submitted and the page accepts it",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "All text fields are exactly as requested",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "Country Canada, ticket Professional, 2 tickets, in person, size M, Vegetarian",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "Exactly the Kubernetes and Data Pipelines workshops are ticked, and the code of conduct is accepted",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "The reply gives the confirmation code shown on the page",
+          "met": true,
+          "checked_by": "screenshot"
+        }
+      ],
+      "how_verified": "Values the page received on submit (test page posts them to the harness) compared field by field; reply with code read from the final screenshot",
+      "result": "pass",
+      "seconds": 26.0,
+      "seconds_per_request": [
+        26.0
+      ],
+      "rounds": 10,
+      "screenshot": "docs/assets/demo-poltermouse/06-web-form.png",
+      "video": "docs/assets/demo-poltermouse/06-web-form.mp4",
+      "note": null
+    },
+    {
+      "run": "07-show-me",
+      "task": "07-show-me",
+      "name": "On-screen walkthrough with drawings",
+      "apps": [
+        "LibreOffice Calc"
+      ],
+      "request": "I want to make a column chart from this data myself. Show me how by drawing on the screen: box the cells I need to select, point an arrow at what to click next, and number the steps. Don't create the chart for me.",
+      "pass_criteria": [
+        {
+          "criterion": "Drawings with numbered step text are on screen when it finishes",
+          "met": true,
+          "checked_by": "screenshot"
+        },
+        {
+          "criterion": "A box or circle surrounds the data A1:B7 (checked on the screenshot)",
+          "met": true,
+          "checked_by": "screenshot"
+        },
+        {
+          "criterion": "An arrow or marker points at the Insert menu or the Insert Chart toolbar button (checked on the screenshot)",
+          "met": true,
+          "checked_by": "screenshot"
+        },
+        {
+          "criterion": "No chart is created and the data is unchanged",
+          "met": true,
+          "checked_by": "saved file or page"
+        }
+      ],
+      "how_verified": "Saved spreadsheet inspected for charts and changed data; drawings judged by eye on the final screenshot",
+      "result": "pass",
+      "seconds": 7.96,
+      "seconds_per_request": [
+        7.96
+      ],
+      "rounds": 3,
+      "screenshot": "docs/assets/demo-poltermouse/07-show-me.png",
+      "video": "docs/assets/demo-poltermouse/07-show-me.mp4",
+      "note": null
+    },
+    {
+      "run": "08-correction",
+      "task": "08-correction",
+      "name": "A correction given while it works",
+      "apps": [
+        "LibreOffice Writer"
+      ],
+      "request": "Write a short email to my team inviting them to the project kickoff on Thursday at 10:00 in Room 4, with a three-item agenda as a numbered list, then save it as kickoff.odt in Documents.",
+      "correction": "Change of plan: make it Friday at 2 pm, in Room 7.",
+      "pass_criteria": [
+        {
+          "criterion": "kickoff.odt is saved in Documents",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "It says Friday, 2 pm (or 14:00) and Room 7",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "No mention of Thursday, 10:00 or Room 4 remains",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "It invites the team to the project kickoff and has a three-item numbered agenda",
+          "met": true,
+          "checked_by": "saved file or page"
+        }
+      ],
+      "how_verified": "Saved kickoff.odt parsed: text and numbered list; final screenshot viewed",
+      "result": "pass",
+      "seconds": 21.75,
+      "seconds_per_request": [
+        21.75
+      ],
+      "rounds": 8,
+      "screenshot": null,
+      "video": null,
+      "note": "Correction typed with the app's Ctrl+Shift+Space hotkey 6.8 s after the request, during the task. The model also signed the email with a first name that is neither on screen nor in the request (see app bugs), so this run's screenshot, video and document are withheld from the public branch."
+    },
+    {
+      "run": "09-follow-up",
+      "task": "09-follow-up",
+      "name": "Spreadsheet request followed by a follow-up",
+      "apps": [
+        "LibreOffice Calc"
+      ],
+      "request": "Add a 'Stock value' column (quantity times unit price) using formulas, with a total at the bottom.",
+      "follow_up": "Now sort the items by it, highest first, make the rows with a quantity under 10 red, and save.",
+      "pass_criteria": [
+        {
+          "criterion": "E1 is 'Stock value' and each item row has a formula for quantity times unit price",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "A total at the bottom sums the column to 6087",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "Item rows are sorted by stock value, highest first, each row kept intact; the total stays at the bottom",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "All cells A to E of the four rows with quantity under 10 are red (text or fill), and no other item row is",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "inventory.ods is saved",
+          "met": true,
+          "checked_by": "saved file or page"
+        }
+      ],
+      "how_verified": "Saved inventory.ods parsed: formulas, total, row order, cell and conditional-format colours; final screenshot viewed",
+      "result": "pass",
+      "seconds": 28.4,
+      "seconds_per_request": [
+        6.67,
+        21.73
+      ],
+      "rounds": 12,
+      "screenshot": "docs/assets/demo-poltermouse/09-follow-up.png",
+      "video": "docs/assets/demo-poltermouse/09-follow-up.mp4",
+      "note": "Two requests in one session; seconds and rounds are the sum of both."
+    },
+    {
+      "run": "10-tidy",
+      "task": "10-tidy",
+      "name": "Tidy a messy document and export a PDF",
+      "apps": [
+        "LibreOffice Writer"
+      ],
+      "request": "Tidy up this handbook: make 'First week', 'How we work' and 'Getting help' Heading 1, turn the dash lines into a real bulleted list, replace every 'Acme' with 'Northwind', add page numbers in the footer, save it, and export it as handbook.pdf in Documents.",
+      "pass_criteria": [
+        {
+          "criterion": "'First week', 'How we work' and 'Getting help' are Heading 1 paragraphs",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "The three dash lines are a bulleted list with no leading dashes",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "No 'Acme' remains and 'Northwind' appears five times; other text is unchanged",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "The page has a footer with a page number field",
+          "met": true,
+          "checked_by": "saved file or page"
+        },
+        {
+          "criterion": "handbook.odt is saved and handbook.pdf in Documents contains the updated text",
+          "met": true,
+          "checked_by": "saved file or page"
+        }
+      ],
+      "how_verified": "Saved handbook.odt parsed: styles, list, text, footer field; page 1 of handbook.pdf rendered and read with OCR; final screenshot viewed",
+      "result": "pass",
+      "seconds": 43.5,
+      "seconds_per_request": [
+        43.5
+      ],
+      "rounds": 18,
+      "screenshot": "docs/assets/demo-poltermouse/10-tidy.png",
+      "video": "docs/assets/demo-poltermouse/10-tidy.mp4",
+      "note": null
+    }
+  ],
+  "harness_checks": [
+    {
+      "request": "Type two lines here: Bench check, and Recorder works.",
+      "seconds": 6.89,
+      "rounds": 2,
+      "note": "Not a benchmark task: run once before the benchmark to check the model backend, log and recorder."
+    }
+  ],
+  "app_bugs": [
+    {
+      "title": "The app's own Escape keys can stop the task",
+      "seen_in": "05-slides",
+      "log": [
+        "20:08:30.786 TASK start",
+        "20:08:33.842 TASK end after 3.06s",
+        "On screen: 'Stopped by user: Double Escape pressed'"
+      ],
+      "cause": "SafetyMonitor (poltermouse/executor.py) polls the X keyboard state for Escape and does not exclude keys the Executor presses; only the mouse check honours the agent-busy flag.",
+      "reproduced": "Without a model: two Escape actions run by the app's Executor 0.3 s apart raised UserAbort in 2 of 40 tries (0 of 40 at 0.1 s and at 1.0 s). Timing dependent."
+    },
+    {
+      "title": "After a typed correction, focus stays on the command dock",
+      "seen_in": "08-correction",
+      "log": [
+        "20:10:55.088 STEP 1 ... PAUSED_FOR_STEERING",
+        "20:10:56.878 STEP 2 sonnet win/680x60 ... key | wait"
+      ],
+      "cause": "The next round captured the 680x60 dock as the active window and sent a key to it. The task recovered one round later. _focus_application only runs when a task starts."
+    },
+    {
+      "title": "Claude Code backend appears to pass account details to the model",
+      "seen_in": "08-correction",
+      "cause": "The email was signed with a first name that was not on screen or in the request. It matches the account the Claude CLI is signed in to; Claude Code adds account context to its sessions even with --setting-sources \"\". Inferred, not proven from the app log."
+    }
+  ]
+}

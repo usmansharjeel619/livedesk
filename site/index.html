@@ -4,21 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Poltermouse: Open-Source Skydive Alternative for Linux &amp; Windows</title>
-<meta name="description" content="Free, open-source alternative to OpenAI Skydive for Linux and Windows. Say or type a task and Poltermouse sees your screen, clicks, types and draws.">
+<meta name="description" content="Free, open-source alternative to OpenAI Skydive for Linux (X11) and Windows (beta). Say or type a task and Poltermouse sees your screen, clicks, types and draws.">
 <link rel="canonical" href="https://usmansharjeel619.github.io/poltermouse/">
 <link rel="icon" href="favicon.svg">
 <link rel="stylesheet" href="style.css">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://usmansharjeel619.github.io/poltermouse/">
 <meta property="og:title" content="Poltermouse: Open-Source Skydive Alternative for Linux &amp; Windows">
-<meta property="og:description" content="Free, open-source alternative to OpenAI Skydive for Linux and Windows. Say or type a task and Poltermouse sees your screen, clicks, types and draws.">
+<meta property="og:description" content="Free, open-source alternative to OpenAI Skydive for Linux (X11) and Windows (beta). Say or type a task and Poltermouse sees your screen, clicks, types and draws.">
 <meta property="og:image" content="https://usmansharjeel619.github.io/poltermouse/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Poltermouse showing where to insert a table in LibreOffice Writer">
+<meta property="og:image:alt" content="Poltermouse marking chart steps in LibreOffice Calc">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Poltermouse: Open-Source Skydive Alternative for Linux &amp; Windows">
-<meta name="twitter:description" content="Free, open-source alternative to OpenAI Skydive for Linux and Windows. Say or type a task and Poltermouse sees your screen, clicks, types and draws.">
+<meta name="twitter:description" content="Free, open-source alternative to OpenAI Skydive for Linux (X11) and Windows (beta). Say or type a task and Poltermouse sees your screen, clicks, types and draws.">
 <meta name="twitter:image" content="https://usmansharjeel619.github.io/poltermouse/og.png">
 <script type="application/ld+json">
 {
@@ -26,140 +26,99 @@
   "@type": "SoftwareApplication",
   "name": "Poltermouse",
   "url": "https://usmansharjeel619.github.io/poltermouse/",
-  "description": "Free, open-source alternative to OpenAI Skydive for Linux and Windows. Say or type a task and Poltermouse sees your screen, clicks, types and draws.",
+  "image": "https://usmansharjeel619.github.io/poltermouse/og.png",
+  "applicationCategory": "UtilitiesApplication",
   "operatingSystem": [
     "Linux (X11)",
-    "Windows"
+    "Windows (beta)"
   ],
-  "applicationCategory": "UtilitiesApplication",
+  "description": "Open-source desktop assistant that clicks, types and draws in response to voice or text requests.",
   "license": "https://github.com/usmansharjeel619/poltermouse/blob/main/LICENSE",
-  "image": "https://usmansharjeel619.github.io/poltermouse/og.png",
   "offers": {
     "@type": "Offer",
-    "price": 0,
+    "price": "0",
     "priceCurrency": "USD"
   }
 }
 </script>
-<script defer src="site.js"></script>
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
-<header><nav>
-<a class="brand" href="#main"><img width="36" height="36" src="favicon.svg" alt="">Poltermouse</a>
-<a href="#examples">Examples</a><a href="#install">Install</a><a href="#safety">Safety</a><a href="#compare">Compare</a><a href="#faq">FAQ</a>
-<a class="feedback" href="https://github.com/usmansharjeel619/poltermouse/issues">Send feedback ↗</a>
-</nav></header>
-<main id="main">
+<header><a class="brand" href="./"><img src="favicon.svg" width="34" height="34" alt="">Poltermouse</a>
+<nav><a href="#demos">Demos</a><a href="#benchmarks">Timings</a><a href="#safety">Safety</a><a href="https://github.com/usmansharjeel619/poltermouse">GitHub ↗</a></nav></header>
+<main>
 <div class="hero">
 <div class="intro">
-<small><i></i> Open source &nbsp; / &nbsp; MIT license</small>
-<h1>An AI operator <br>for your <br><em>desktop.</em></h1>
-<p>Say or type a task. Poltermouse sees your screen, clicks, types and draws in the apps you use.</p>
-<p>A free, open-source alternative to OpenAI Skydive for Linux (X11) and Windows.</p>
-<div class="actions"><a class="button" href="#install">Install Poltermouse ↓</a><a class="button secondary" href="https://github.com/usmansharjeel619/poltermouse">GitHub ↗</a></div>
+<h1>Let AI take the mouse.</h1>
+<p>Tell Poltermouse what you need by voice or text. It can click and type across apps, or draw the steps right on your screen.</p>
+<div class="actions"><a class="button" href="#install">Get Poltermouse</a><a href="#demos">Explore demos</a></div>
+<small>Open source · Linux (X11) · Windows (beta)</small>
 </div>
-<div class="demo" id="examples">
-<div class="frame">
-<div class="bar"><small>Desktop capture</small><small id="count">01 / 03</small></div>
-<figure id="writer-help">
-<a href="writer-help.webp"><img width="1600" height="900" fetchpriority="high" src="writer-help.webp" alt="Poltermouse circles the Table menu in LibreOffice Writer and writes the steps to insert a table"></a>
-<figcaption><small>LibreOffice Writer <b>1.38 s</b></small><q>How do I insert a table in this app? Show me on the screen where to click.</q></figcaption>
+<figure class="stage">
+<figcaption>“Show me how to make a column chart.”</figcaption>
+<video controls muted playsinline preload="none" poster="07-show-me.webp" src="07-show-me.mp4" aria-label="Chart walkthrough"></video>
 </figure>
-<figure id="calc-table">
-<a href="calc-table.webp"><img width="1600" height="900" loading="lazy" src="calc-table.webp" alt="LibreOffice Calc with four fruit prices and a total of 5"></a>
-<figcaption><small>LibreOffice Calc <b>11.94 s</b></small><q>In this spreadsheet, make a table of 4 fruits with their prices, and add a Total row that uses a SUM formula.</q></figcaption>
-</figure>
-<figure id="writer-note">
-<a href="writer-note.webp"><img width="1600" height="900" loading="lazy" src="writer-note.webp" alt="LibreOffice Writer with a bold Team sync heading and three launch notes"></a>
-<figcaption><small>LibreOffice Writer <b>4.98 s</b></small><q>Write a meeting note here: a bold title 'Team sync', then three bullet points about next week's launch.</q></figcaption>
-</figure>
-<div class="switch" hidden><button aria-controls="writer-help" aria-pressed="true">Show me</button><button aria-controls="calc-table" aria-pressed="false">Spreadsheet</button><button aria-controls="writer-note" aria-pressed="false">Meeting note</button></div>
 </div>
-<p class="caption">Linux test display · Claude Code (sonnet) · Full mode<br>Single runs, timed from request to completion. <a href="#benchmarks">Test details</a></p>
+<section id="demos">
+<h2>From a request to a finished file</h2>
+<p>Watch Poltermouse work at real speed, or open the finished report for a closer look.</p>
+<div class="gallery"><figure><video controls muted playsinline preload="none" poster="03-sales-summary.webp" src="03-sales-summary.mp4" aria-label="Quarterly sales summary"></video>
+<figcaption><h3>Quarterly sales summary</h3>Read the Q4 spreadsheet and write up the total, strongest and weakest regions, and monthly trend in Writer.</figcaption></figure>
+<figure><video controls muted playsinline preload="none" poster="01-budget.webp" src="01-budget.mp4" aria-label="Monthly budget"></video>
+<figcaption><h3>Monthly budget</h3>Compare planned and actual spending. Add formulas, format the amounts as currency and build a column chart.</figcaption></figure>
+<figure><video controls muted playsinline preload="none" poster="10-tidy.webp" src="10-tidy.mp4" aria-label="Handbook cleanup"></video>
+<figcaption><h3>Handbook cleanup</h3>Fix the headings and bullet lists, replace the company name, add page numbers and export a PDF.</figcaption></figure>
+<figure><video controls muted playsinline preload="none" poster="09-follow-up.webp" src="09-follow-up.mp4" aria-label="Inventory review"></video>
+<figcaption><h3>Inventory review</h3>Calculate stock value, then sort by value and flag items with fewer than ten units in red.</figcaption></figure>
+<figure><video controls muted playsinline preload="none" poster="04-web-guide.webp" src="04-web-guide.mp4" aria-label="Museum visit guide"></video>
+<figcaption><h3>Museum visit guide</h3>Turn the visitor page into a guide with opening hours, ticket prices, the address and exhibition dates.</figcaption></figure>
+<figure><video controls muted playsinline preload="none" poster="06-web-form.webp" src="06-web-form.mp4" aria-label="Conference registration"></video>
+<figcaption><h3>Conference registration</h3>Request two tickets on a sample registration form, select workshops and meal preferences, then read back the confirmation code.</figcaption></figure>
+<figure><a href="02-report.webp"><img src="02-report.webp" alt="Project status report"></a>
+<figcaption><h3>Project status report</h3>Draft a relaunch update with a milestone table, owners, due dates and a bulleted list of risks.</figcaption></figure>
 </div>
-</div>
-<section id="install"><div><small>01 / Setup</small><h2>Install Poltermouse</h2>
-<p>Early project. Install from source with Git and Python 3.12. Python 3.13 and newer don’t work yet. Check that <code>python3</code> on Linux or <code>python</code> on Windows points to that version.</p>
-<p>Windows passed offline tests. The current code hasn’t been tested live on Windows.</p></div>
-<div>
-<h3>Linux · X11 on Ubuntu or Debian</h3>
+</section>
+<section id="benchmarks" class="split">
+<div><h2>Task times</h2><p>Times cover the task itself. The videos also show the moments before and after each request.</p>
+<small>Claude Code (Sonnet), 2-core Linux machine, default mode. <a href="https://github.com/usmansharjeel619/poltermouse/blob/main/results/benchmark-poltermouse.json">Full results</a></small></div>
+<ol><li>Chart walkthrough<span style="--time:7.96"></span><b>7.96 s</b></li>
+<li>Quarterly sales summary<span style="--time:11.75"></span><b>11.75 s</b></li>
+<li>Museum visit guide<span style="--time:13.88"></span><b>13.88 s</b></li>
+<li>Kickoff invitation<span style="--time:21.75"></span><b>21.75 s</b></li>
+<li>Conference registration<span style="--time:26.0"></span><b>26.00 s</b></li>
+<li>Inventory review<span style="--time:28.4"></span><b>28.40 s</b></li>
+<li>Handbook cleanup<span style="--time:43.5"></span><b>43.50 s</b></li>
+<li>Monthly budget<span style="--time:47.99"></span><b>47.99 s</b></li>
+<li>Project status report<span style="--time:53.85"></span><b>53.85 s</b></li>
+</ol>
+</section>
+<section id="install" class="split">
+<div><h2>Get Poltermouse</h2><p>Install Git and Python 3.12. The launcher sets up a virtual environment and installs dependencies.</p></div>
+<div><h3>Linux (X11) · Debian or Ubuntu</h3>
 <pre><code>sudo apt install xdotool python3-venv python3-gi gir1.2-atspi-2.0
 git clone https://github.com/usmansharjeel619/poltermouse.git
 cd poltermouse
-./run_linux.sh</code></pre>
-<h3>Windows · Command Prompt</h3>
+bash run_linux.sh</code></pre>
+<h3>Windows (beta)</h3>
 <pre><code>git clone https://github.com/usmansharjeel619/poltermouse.git
 cd poltermouse
-run_windows.bat</code></pre>
+.\run_windows.bat</code></pre>
 <h3>Pick a model</h3>
-<p>Open the gear on the command bar and select <strong>Models &amp; Keys</strong>. Sign in to your own CLI first if you use a subscription.</p>
-<table><thead><tr><th>You have</th><th>Choose</th></tr></thead><tbody>
-<tr><td>Claude Code</td><td>Claude Code Subscription · sonnet</td></tr>
-<tr><td>Codex CLI</td><td>Codex Subscription · gpt-6-luna</td></tr>
-<tr><td>API key</td><td>OpenAI, Gemini or DeepSeek</td></tr>
-</tbody></table>
-<p>Provider charges and plan limits apply. For a first try, open a blank document, press <kbd>Ctrl+Shift+Space</kbd> and ask “Where do I insert a table?”</p></div></section>
-<section id="how"><div><small>02 / Operation</small><h2>How Poltermouse works</h2></div>
-<div><h3>Give it a task</h3><p>Type in the floating bar or speak. Exact commands like “next tab” run locally without a model call.</p>
-<h3>Watch the screen</h3><p>For more complex requests, the model uses screenshots to decide what to do next. It can point out a menu, draw instructions or use your mouse and keyboard.</p>
-<h3>Correct it as it works</h3><p>Pause, add a correction or queue another request. To stop, press Esc twice or use the stop button.</p></div></section>
-<section id="safety"><div><small>03 / Controls</small><h2>Safety and privacy</h2><p>Poltermouse controls your real desktop. Stay nearby and start with a disposable file.</p></div>
-<div><h3>What needs approval?</h3><p>Poltermouse checks for shortcuts like Alt+F4, destructive shell commands in typed text and clicks on labels such as Buy now, Delete account or Factory reset. A missed or misread label can bypass the prompt.</p>
-<p><strong>Clicks on Send, Publish, Delete or Format can proceed without asking.</strong> Ordinary typing can also go through immediately.</p>
-<h3>What can it access?</h3><p>Pure Mouse &amp; Keyboard is on by default. It excludes shell, clipboard, app launch, browser DOM and macro replay tools. Full mode enables more tools, including an optional Chrome bridge that can read and act in connected tabs. External CLIs have their own permissions.</p>
-<h3>What leaves the machine?</h3><p>Model requests can send screenshots and instructions to your provider. Live voice can send audio. Local Voice transcribes on your computer, but the resulting task may still go to a provider. Close private windows first.</p>
-<p>Settings live in <code>~/.poltermouse/config.json</code>. Windows uses DPAPI for keys. Check local logs for sensitive details before sharing them. <a href="https://github.com/usmansharjeel619/poltermouse/blob/main/poltermouse/safety_policy.py">Read the approval rules</a>.</p></div></section>
-<section id="compare"><div><small>04 / Comparison</small><h2>Poltermouse vs OpenAI Skydive</h2><p>Choose Poltermouse for Linux, inspectable source or your own model provider. Choose Skydive if you use a Mac or prefer a packaged app tied to ChatGPT.</p></div>
-<div><table><thead><tr><th>Feature</th><th>Poltermouse</th><th>OpenAI Skydive</th></tr></thead><tbody>
-<tr><th>Desktop</th><td>Linux X11, Windows (offline tests only)</td><td>macOS and Windows</td></tr>
-<tr><th>Setup</th><td>MIT source, Python</td><td>OpenAI desktop app</td></tr>
-<tr><th>Models</th><td>Multiple providers or your own CLI</td><td>OpenAI models</td></tr>
-<tr><th>Input</th><td>Voice and text</td><td>Voice and text</td></tr>
-<tr><th>On-screen drawing</th><td>Yes</td><td>Yes</td></tr>
-</tbody></table>
-<p>Checked 21 December 2026 against <a href="https://openai.com/index/meet-skydive/">Meet Skydive</a> and <a href="https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows">OpenAI’s setup guide</a>. Check the guide for current availability and limits.</p></div></section>
-<section id="benchmarks">
-<small>05 / Benchmarks</small>
-<h2>Everyday desktop tasks in seconds</h2>
-<dl class="stats">
-<div><dt>Median time</dt><dd>4.86 s</dd></div>
-<div><dt>Under 5 seconds</dt><dd>6 of 9</dd></div>
-<div><dt>Apps tested</dt><dd>5</dd></div>
-</dl>
-<ol class="timings" aria-label="Elapsed time per request, shortest first">
-<li><strong>Find the Table menu</strong><span>LibreOffice Writer</span><div style="--seconds:1.38"></div><b>1.38 s</b></li>
-<li><strong>Correct a bullet point</strong><span>LibreOffice Writer</span><div style="--seconds:2.36"></div><b>2.36 s</b></li>
-<li><strong>Draw a house</strong><span>JS Paint</span><div style="--seconds:3.49"></div><b>3.49 s</b></li>
-<li><strong>Show shape and color tools</strong><span>JS Paint</span><div style="--seconds:3.98"></div><b>3.98 s</b></li>
-<li><strong>Delete the edited bullet</strong><span>LibreOffice Writer</span><div style="--seconds:4.86"></div><b>4.86 s</b></li>
-<li><strong>Write meeting notes</strong><span>LibreOffice Writer</span><div style="--seconds:4.98"></div><b>4.98 s</b></li>
-<li><strong>Calculate 1,284 × 37 + 512</strong><span>GNOME Calculator</span><div style="--seconds:6.5"></div><b>6.50 s</b></li>
-<li><strong>Annotate a biography <span class="partial">Partial</span></strong><span>Wikipedia in Chrome</span><div style="--seconds:9.16"></div><b>9.16 s</b></li>
-<li><strong>Build a table with a SUM total</strong><span>LibreOffice Calc</span><div style="--seconds:11.94"></div><b>11.94 s</b></li>
-</ol>
-<p class="method">One run per typed request on a Linux test display · Claude Code (sonnet) · Full mode (default is Pure Mouse &amp; Keyboard)<br>
-21 December 2026 · Timed from request to task end · <a href="https://github.com/usmansharjeel619/poltermouse/blob/main/results/realworld-20261221.json">Raw results</a> · <a href="https://github.com/usmansharjeel619/poltermouse/blob/main/docs/performance.md">Performance report</a></p>
+<p>Open the gear menu in the dock and select <strong>Models &amp; Keys</strong>. Choose a signed-in Claude Code, Codex or Gemini CLI, or enter an API key for OpenAI, Gemini or DeepSeek.</p>
+<p>Press <kbd>Ctrl+Shift+Space</kbd> to type your first request.</p></div>
 </section>
-<section id="faq"><div><small>06 / FAQ</small><h2>Frequently asked questions</h2>
-<aside class="limits"><h3>Current limits</h3>
-<ul>
-<li>macOS and Wayland are unsupported.</li>
-<li>Windows still needs live testing.</li>
-<li>The chart excludes voice and other providers.</li>
-<li>Models can misclick or skip a step.</li>
-</ul></aside></div><div>
-<details><summary>Is Poltermouse free?</summary><p>Yes. The code is free under the MIT license. You cover any model usage or subscription costs.</p></details>
-<details><summary>Does OpenAI Skydive work on Linux?</summary><p>OpenAI lists Mac and Windows. Poltermouse is an open-source alternative that runs on Linux with X11.</p></details>
-<details><summary>Do I need ChatGPT Pro?</summary><p>No. You can choose another provider, including Claude Code or a Gemini API key.</p></details>
-<details><summary>Can I use my Claude Code or Codex plan?</summary><p>Yes. Poltermouse runs your own installed CLI. Sign in to it and choose the matching subscription in Models &amp; Keys.</p></details>
-<details><summary>Can I work offline?</summary><p>Some exact commands work locally. General tasks need a model provider, even when speech recognition runs locally.</p></details>
-<details><summary>How do I stop a task?</summary><p>Press Esc twice or click the stop button. You can also say “stop” in voice mode.</p></details>
-</div></section>
-<section class="end"><div><h2>What did you try?</h2><p>Tell us which app, operating system, model and mode you used, what you asked and what happened. Remove personal details first.</p></div>
-<div class="actions"><a class="button" href="https://github.com/usmansharjeel619/poltermouse/issues">Send feedback ↗</a><a href="#install">Install Poltermouse ↑</a></div></section>
+<section id="safety" class="split"><h2>Stay in control</h2>
+<div><h3>Press Esc twice to stop</h3><p>You can pause, correct a request mid-task or queue the next one. By default, Poltermouse uses the mouse and keyboard to act in your apps.</p><p>Poltermouse asks before purchases, account deletion, factory resets and destructive shell commands it recognizes. Everyday actions, including Send and Delete, run without prompts. Keep an eye on the screen because it can miss a label. Screenshots go to the model provider you choose.</p></div></section>
+<section id="compare" class="split"><div><h2>Poltermouse vs OpenAI Skydive</h2>
+<p>Both accept voice and text requests and can draw on your screen.</p></div>
+<div><table><thead><tr><th>Feature</th><th>Poltermouse</th><th>Skydive</th></tr></thead>
+<tbody><tr><th>Desktop</th><td>Linux (X11), Windows (beta)</td><td>macOS and Windows</td></tr>
+<tr><th>Setup</th><td>MIT source, Python</td><td>OpenAI desktop app</td></tr>
+<tr><th>Models</th><td>Multiple providers or your own CLI</td><td>OpenAI models</td></tr></tbody></table>
+<small>Skydive details checked December 2026 · <a href="https://openai.com/index/meet-skydive/">Meet Skydive</a> · <a href="https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows">Setup guide</a></small></div></section>
+<section id="faq" class="split"><h2>Questions</h2><div><details><summary>Do I need an API key?</summary><p>You can use a signed-in CLI instead. Poltermouse is free under the MIT license. Your model provider’s pricing and usage limits apply.</p></details>
+<details><summary>Can I ask for guidance only?</summary><p>Yes. Ask it to draw the steps on your screen and leave the clicks to you.</p></details>
+<details><summary>Does it work on Wayland?</summary><p>Use an X11 session on Linux. Windows support is in beta.</p></details></div></section>
 </main>
-<footer><strong>Poltermouse</strong> · <a href="https://github.com/usmansharjeel619/poltermouse/blob/main/LICENSE">MIT license</a> · <a href="https://github.com/usmansharjeel619/poltermouse">Source code</a>
-<p>Poltermouse is an independent project, not affiliated with or endorsed by OpenAI. Skydive, ChatGPT and Codex are OpenAI product names.</p></footer>
-</body></html>
-
+<footer><a href="https://github.com/usmansharjeel619/poltermouse">GitHub</a> · <a href="https://github.com/usmansharjeel619/poltermouse/blob/main/LICENSE">MIT license</a><p>Poltermouse is an independent project, not affiliated with or endorsed by OpenAI. Skydive, ChatGPT and Codex are OpenAI product names.</p></footer>
+</body>
+</html>
