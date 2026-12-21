@@ -1,0 +1,120 @@
+# LiveDesk
+
+Open-source alternative to OpenAI Skydive: a real-time AI operator that watches the screen, clicks, types and draws.
+Python, PyQt5. Linux (X11) and Windows. Models: OpenAI, Claude, Gemini, DeepSeek, or a Codex / Claude / Gemini CLI subscription.
+
+- Repo: https://github.com/usmansharjeel619/livedesk (public, MIT)
+- Local clone: `D:\Freelance Projects\livedesk` (this PC, Windows 11)
+- Notion: [project](https://app.notion.com/p/43c8fe6dd3f681b1b8d2c5b8275de751), tasks in Engineering HQ > Completed work
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `livedesk/app.py` | Entry point (`python -m livedesk.app`): floating command dock, tray, preferences |
+| `livedesk/skydive.py` | Task engine |
+| `livedesk/tools.py` | Tool schemas and the Pure Mouse & Keyboard system prompt (single source) |
+| `livedesk/safety_policy.py` | Risky-action rules and secret redaction |
+| `livedesk/platform_win.py` | Windows input, window and clipboard backend |
+| `livedesk/backends.py` | CLI-subscription and Gemini / DeepSeek adapters |
+| `livedesk/voice.py`, `local_voice.py`, `audio.py` | Voice modes |
+| `livedesk/grounding.py` | On-screen text and icon finding (Tesseract / RapidOCR) |
+| `livedesk/dom_bridge.py`, `chrome_extension/` | Chrome DOM bridge (127.0.0.1:18765, CDP fallback on 9222) |
+| `tests/test_operator.py`, `tests/test_skydive_parity.py` | Offline tests (mocked input) |
+| `docs/manual_checklist.md` | Live checks to run by hand (none ticked yet) |
+| `run_windows.bat`, `run_linux.sh` | Launch scripts |
+
+Local only, not tracked: `.venv\`, `.python\` (project-local Python 3.12, the venv depends on it), `logs\`.
+`.python/` and `logs/` are listed in `.git/info/exclude`.
+
+## Windows: install, test, run (PowerShell, from the repo root)
+
+Python must be **3.12 or lower**: `rapidocr-onnxruntime>=1.4.0` has no release for 3.13. The README and
+`run_windows.bat` do not say this, so on a PC with only 3.13 the script's own install step fails.
+
+Install:
+
+```powershell
+uv python install 3.12 --install-dir "$PWD\.python" --no-bin --no-registry
+.\.python\cpython-3.12.14-windows-x86_64-none\python.exe -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --timeout 120 --retries 10 -r requirements.txt
+```
+
+Test (also writes test events to `~\.livedesk\live.log`, reloads the normal Windows cursors and binds a loopback port):
+
+```powershell
+$env:QT_QPA_PLATFORM = 'offscreen'
+.\.venv\Scripts\python.exe -m unittest tests.test_operator tests.test_skydive_parity
+```
+
+Start (detached):
+
+```powershell
+$root = 'D:\Freelance Projects\livedesk'
+New-Item -ItemType Directory -Force "$root\logs" | Out-Null
+$env:PYTHONUTF8 = '1'; $env:PYTHONUNBUFFERED = '1'; $env:HF_HOME = "$root\.python\hf"   # keeps voice model downloads on D:
+Start-Process "$root\.venv\Scripts\pythonw.exe" -ArgumentList '-X','faulthandler','-m','livedesk.app' -WorkingDirectory $root `
+  -RedirectStandardOutput "$root\logs\livedesk.out.log" -RedirectStandardError "$root\logs\livedesk.err.log"
+```
+
+On this PC, double-clicking `logs\start-livedesk.cmd` (local, ignored) starts it without a console window.
+`run_windows.bat` should also work now that `.venv` exists (not tried).
+
+Stop: the `×` on the dock, or tray icon > Quit LiveDesk. Forced stop:
+
+```powershell
+Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object CommandLine -match 'livedesk' |
+  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+```
+
+Force-stopping during a task can leave the mouse pointer invisible. Restore it with:
+
+```powershell
+Add-Type -Name C -Namespace Ld -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d);'
+[Ld.C]::SystemParametersInfo(0x57, 0, [IntPtr]::Zero, 0)
+```
+
+## Rules
+
+- The app controls the real mouse and keyboard. Do not give it a task unless the owner asks.
+- Never put API keys in tracked files. The app keeps them in `~\.livedesk\config.json`.
+- Commit, push or change the GitHub repo only when the owner asks.
+
+## Current state (21 December 2026)
+
+- The Windows parity and Pure Mouse & Keyboard work was committed and pushed on 21 December 2026. It adds:
+  - Pure Mouse & Keyboard mode, **on by default**: no shell, DOM, OCR-click, clipboard or app-launch tools, and
+    no Chrome bridge or macro replay. CLI: `--pure-mk` / `--allow-shortcuts`.
+  - Approval before risky keys, typed commands and clicks, secret redaction, and DPAPI-encrypted API keys.
+  - Windows input and safety: release of held keys and buttons, global hotkeys, negative-origin monitors.
+  - Pause, resume, steering and task queue; more on-screen drawing tools and a drawing eraser.
+  - The `msvcp140.dll` fix in `livedesk/__init__.py` (PyQt5's old copy crashed `onnxruntime` at start).
+- Tests: 68 of 68 pass on this PC. All 32 modules under `livedesk` compile and import.
+- Not verified: the app was not started with these changes. No real task, provider or CLI backend, voice, hotkey,
+  overlay drawing, approval dialog on a live screen or Chrome bridge was tried. Linux was not tested.
+- At the last setup check (20 December 2026) no API key was set and the default provider was OpenAI API.
+
+## Known issues on Windows
+
+- `logs\livedesk.err.log` showed an unauthenticated Hugging Face Hub warning at start (20 December 2026).
+- `libtesseract` is not loaded (the installed Tesseract is not found by name), so grounding uses RapidOCR only.
+- `README.md` does not yet say that Pure Mouse & Keyboard is the default, which turns off the Chrome DOM bridge
+  and macro replay it describes.
+- `docs/manual_checklist.md` section 3.2 says `app.py` does not pass pause / resume / end-session to Local Voice.
+  The code now passes them; not checked live.
+
+## Security notes
+
+- API keys in `config.json` are DPAPI-encrypted on Windows. An older plain-text key is encrypted on the next save.
+  `chmod 0600` still does nothing on Windows.
+- The Chrome DOM bridge is created only with Pure Mouse & Keyboard **off**. Then, with the bridge on, tasks can
+  attach to any Chrome listening on `127.0.0.1:9222` and read and act in its tabs (set `LIVEDESK_CDP_PORT` or switch
+  the bridge off to avoid that). The bridge on port 18765 now rejects clients that send no extension Origin.
+- The click approval depends on OCR reading the label under the pointer; an unread label is not asked about.
+- The Gemini subscription backend runs `gemini -y` or `agy --dangerously-skip-permissions`
+  (`livedesk/backends.py`), so the CLI's own tools are auto-approved, outside LiveDesk's mode and approvals.
+
+## Blockers and next action
+
+Owner: open the dock's gear > Models & Keys, then either add an API key or choose the Claude Code or Codex
+subscription as the active backend (both CLIs are on this PC).
