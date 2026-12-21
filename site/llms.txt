@@ -1,0 +1,14 @@
+# LiveDesk
+
+> LiveDesk is a free MIT-licensed AI desktop operator for Linux (X11) and Windows. It is an independent open-source alternative to OpenAI Skydive.
+
+It takes typed or spoken requests, sees the screen, clicks, types and draws. Install from source with Python 3.12. Provider costs and limits apply. Windows has passed offline tests only on this revision. The Linux screenshots use Claude Code sonnet in Full mode. The default is Pure Mouse & Keyboard.
+
+## Resources
+
+- [Installation](https://usmansharjeel619.github.io/livedesk/#install)
+- [Safety and privacy](https://usmansharjeel619.github.io/livedesk/#safety)
+- [Comparison](https://usmansharjeel619.github.io/livedesk/#compare)
+- [Source](https://github.com/usmansharjeel619/livedesk)
+- [Linux test results](https://github.com/usmansharjeel619/livedesk/blob/main/results/realworld-20261221.json)
+- [Feedback](https://github.com/usmansharjeel619/livedesk/issues)

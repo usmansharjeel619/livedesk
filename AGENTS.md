@@ -5,6 +5,7 @@ Python, PyQt5. Linux (X11) and Windows. Models: OpenAI, Claude, Gemini, DeepSeek
 
 - Repo: https://github.com/usmansharjeel619/livedesk (public, MIT)
 - Local clone: `D:\Freelance Projects\livedesk` (this PC, Windows 11)
+- Website: https://usmansharjeel619.github.io/livedesk/ (GitHub Pages, deploys `site/` on push to `main`)
 - Notion: [project](https://app.notion.com/p/43c8fe6dd3f681b1b8d2c5b8275de751), tasks in Engineering HQ > Completed work
 
 ## Layout
@@ -23,6 +24,7 @@ Python, PyQt5. Linux (X11) and Windows. Models: OpenAI, Claude, Gemini, DeepSeek
 | `tests/test_operator.py`, `tests/test_skydive_parity.py` | Offline tests (mocked input) |
 | `docs/manual_checklist.md` | Live checks to run by hand (none ticked yet) |
 | `run_windows.bat`, `run_linux.sh` | Launch scripts |
+| `site/`, `.github/workflows/pages.yml` | Landing page (static, no build step) and its Pages deployment |
 
 Local only, not tracked: `.venv\`, `.python\` (project-local Python 3.12, the venv depends on it), `logs\`.
 `.python/` and `logs/` are listed in `.git/info/exclude`.
@@ -44,7 +46,7 @@ Test (also writes test events to `~\.livedesk\live.log`, reloads the normal Wind
 
 ```powershell
 $env:QT_QPA_PLATFORM = 'offscreen'
-.\.venv\Scripts\python.exe -m unittest tests.test_operator tests.test_skydive_parity
+.\.venv\Scripts\python.exe -m unittest tests.test_operator tests.test_skydive_parity tests.test_speed
 ```
 
 Start (detached):
@@ -93,6 +95,8 @@ Add-Type -Name C -Namespace Ld -MemberDefinition '[DllImport("user32.dll")] publ
 - Not verified: the app was not started with these changes. No real task, provider or CLI backend, voice, hotkey,
   overlay drawing, approval dialog on a live screen or Chrome bridge was tried. Linux was not tested.
 - At the last setup check (20 December 2026) no API key was set and the default provider was OpenAI API.
+- 21 December 2026, after pulling the speed work (`7269a1b`) to this Windows PC: `comtypes` 1.5.0 installed in `.venv`,
+  112 of 112 offline tests pass, and the new modules import. The app was not started, so none of it is verified live.
 
 ## Speed work (21 December 2026, Linux clone)
 
@@ -117,6 +121,15 @@ Done on the owner's Linux PC at `/mnt/4TB_Storage/livedesk` after comparing with
 - To run anything with a model on Linux without touching the real desktop, copy the approach in
   `tests/research_bench.py`: `open_url` starts `google-chrome <url>`, which would open tabs in the owner's browser
   unless a wrapper with its own `--user-data-dir` is first in `PATH`.
+
+## Website and publicity (21 December 2026)
+
+- Public page claims must be backed by the repo or a cited source. Keep "Skydive" out of the H1 and images.
+- The Skydive facts on the page were checked on 21 December 2026. Recheck after 2 January 2027 (its promo ends).
+- Don't use `paint-help.png` or `paint-draw.png` in publicity: jspaint.app's seasonal theme shows a Grinch.
+- Posting anywhere needs the owner's approval. Hacker News bans AI-written posts; write those by hand.
+- Open before a wider launch: README claims about Skydive speed and usage caps, a release tag, a demo video,
+  a live test on Windows.
 
 ## Known issues on Windows
 

@@ -11,6 +11,7 @@
 <a href="https://github.com/usmansharjeel619/livedesk/stargazers"><img src="https://img.shields.io/github/stars/usmansharjeel619/livedesk?style=for-the-badge&logo=github&color=yellow" alt="GitHub stars"></a>
 
 <h3>
+<a href="https://usmansharjeel619.github.io/livedesk/">Website</a> ·
 <a href="#-quick-start">Quick start</a> ·
 <a href="#-see-it-work">Demo</a> ·
 <a href="#-benchmarks">Benchmarks</a> ·
