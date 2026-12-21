@@ -61,6 +61,23 @@ class RoutingTests(unittest.TestCase):
         self.assertTrue(self.eng.run_task("Next tab.").completed)
         self.assertIsNone(self.eng.last_checkpoint)
 
+    def test_next_request_knows_the_previous_one(self):
+        self.assertTrue(self.eng.run_task("Next tab.").completed)
+        earlier = self.eng._earlier_context()
+        self.assertIn('User: "Next tab."', earlier)
+        self.assertIn("done:", earlier)
+        self.eng._recent_tasks[-1]["t"] -= 3600
+        self.assertEqual(self.eng._earlier_context(), "")
+        for i in range(6):
+            self.eng.run_task("Page down")
+        self.assertEqual(len(self.eng._recent_tasks), 4)
+        self.eng._recent_tasks.clear()
+        self.eng.run_task("the table in this doc is broken")
+        self.eng.run_task("delete it")
+        prompt = self.eng._backend.step.call_args.args[0]
+        self.assertIn('User: "the table in this doc is broken"', prompt)
+        self.assertIn("Task: delete it", prompt)
+
     def test_compound_or_unlisted_commands_never_execute_prefix(self):
         for text in ("next tab and send", "scroll down until settings", "click Save then exit",
                      "type hello", "press ctrl+q", "press enter", "press alt+f4", "delete", "scroll down 99"):

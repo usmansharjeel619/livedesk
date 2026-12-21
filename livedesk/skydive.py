@@ -284,6 +284,8 @@ class SkydiveEngine:
         self._pause_reason = ""
         self._pause_deadline = 0.0
         self.last_checkpoint: TaskCheckpoint | None = None
+        # Short memory of the last few requests, so "delete it" after "the table is broken" makes sense.
+        self._recent_tasks: list[dict] = []
         self._last_dom_labels: dict[int, str] = {}
         self._live_task_ctx: dict = {}
         self._last_focus_wid: int | None = None
@@ -1394,8 +1396,11 @@ class SkydiveEngine:
         extra_note: str,
         steer_notes: list[str] | None = None,
         clip_hint: str = "",
+        earlier: str = "",
     ) -> str:
         lines = [f"Task: {task}"]
+        if earlier:
+            lines.append(earlier)
         if steer_notes:
             lines.append("LIVE USER STEERING (HIGHEST PRIORITY): " + " | ".join(steer_notes))
         if active:
@@ -2361,6 +2366,49 @@ class SkydiveEngine:
         )
 
     # ---- Main task loop -------------------------------------------------
+    _RECENT_TASKS = 4
+    _RECENT_TASK_TTL_S = 20 * 60.0
+
+    def _earlier_context(self) -> str:
+        """The user's last few requests and what came of them, for words like "it", "that" or "again"."""
+        now = time.time()
+        recent = [r for r in self._recent_tasks if now - r["t"] <= self._RECENT_TASK_TTL_S]
+        if not recent:
+            return ""
+        lines = ["Earlier requests in this session, oldest first. Use them to resolve references such as "
+                 "\"it\", \"that\", \"there\" or \"again\" in the task; do not redo them:"]
+        for r in recent:
+            line = f' - User: "{r["task"][:160]}" -> {r["outcome"][:200]}'
+            if r["window"]:
+                line += f' (in "{r["window"][:50]}")'
+            if r["actions"]:
+                line += f"; last actions: {r['actions'][:160]}"
+            lines.append(line)
+        return "\n".join(lines)
+
+    def _remember_task(self, task: str, rep: "TaskReport | None") -> None:
+        if rep is None or not str(task or "").strip():
+            return
+        window = ""
+        try:
+            aw = self.wm.active_window()
+            window = aw.title if aw else ""
+        except Exception:
+            pass
+        last = next((st.actions for st in reversed(rep.steps or []) if st.actions), [])
+        outcome = ("done: " if rep.completed else "stopped: " if rep.aborted else "not finished: ") + (rep.summary or "")
+        self._recent_tasks.append({
+            "task": self._redact(str(task).strip()),
+            "outcome": self._redact(outcome.strip()),
+            "window": self._redact(window),
+            "actions": self._redact(" | ".join(a.split("(")[0] for a in last)),
+            "t": time.time(),
+        })
+        del self._recent_tasks[:-self._RECENT_TASKS]
+
+    def forget_recent_tasks(self) -> None:
+        self._recent_tasks.clear()
+
     def run_task(
         self,
         task: str,
@@ -2369,7 +2417,26 @@ class SkydiveEngine:
         _initial_history: list[str] | None = None,
         _initial_note: str = "",
     ) -> TaskReport:
+        rep: TaskReport | None = None
+        try:
+            rep = self._run_task(task, max_steps, _initial_history=_initial_history, _initial_note=_initial_note)
+            return rep
+        finally:
+            try:
+                self._remember_task(task, rep)
+            except Exception:
+                pass
+
+    def _run_task(
+        self,
+        task: str,
+        max_steps: int = 40,
+        *,
+        _initial_history: list[str] | None = None,
+        _initial_note: str = "",
+    ) -> TaskReport:
         t_task = time.perf_counter()
+        earlier_txt = self._earlier_context()
         self._cancel_flag = False
         self._user_paused.clear()
         self._pause_reason = ""
@@ -2628,7 +2695,8 @@ class SkydiveEngine:
                             zoom_screen_xy=zoom_xy,
                         )
                     instr = active_instr
-                    state_txt = self._format_state(task, wins, active, history, extra_note, steer_notes, last_clip_val)
+                    state_txt = self._format_state(task, wins, active, history, extra_note, steer_notes, last_clip_val,
+                                                   earlier=earlier_txt)
                     if research:
                         state_txt += (
                             "\nGather current evidence from credible sources. Check dates and distinguish claims "
