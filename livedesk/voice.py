@@ -1388,7 +1388,7 @@ class GPTLiveSession:
         # 1. Audio output (WebSocket transport; WebRTC audio arrives on remote MediaStreamTrack)
         if typ in ("session.output_audio.delta", "response.output_audio.delta", "response.audio.delta"):
             delta = d.get("delta")
-            if delta:
+            if delta and self.enable_speaker:
                 self.audio.play_pcm(base64.b64decode(delta))
             return
 
@@ -1430,7 +1430,11 @@ class GPTLiveSession:
                     partial = "".join(self._in_tr_buf).strip()
                     if partial:
                         try:
-                            self.on_early_transcript(partial)
+                            # Never block WebRTC packet handling on desktop observation.
+                            if self._loop:
+                                self._loop.run_in_executor(None, self.on_early_transcript, partial)
+                            else:
+                                self.on_early_transcript(partial)
                         except Exception:
                             pass
                 if self._loop:

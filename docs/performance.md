@@ -118,3 +118,73 @@ PYTHONPATH=. python tests/desktop_bench.py --isolated-display
 ```
 
 Use the same scripts with the baseline package for comparison. On the baseline, copy the synthetic runner into the package first. The benchmark selects the earlier text reader when the new inline reader is absent.
+
+## Local command latency
+
+December 21, 2026 · Linux X11 · [Individual samples](../results/latency-20261221.json)
+
+A warm LiveDesk engine sent real XTest input to a separate GTK application on a disposable 1440×900 Xvnc display with xfwm4 and a private D-Bus session. Pure Mouse & Keyboard and the safety monitor were on. The overlay was off. Model access raised an error in the test. All 100 commands reached the expected handler, including all three wheel ticks for each scroll.
+
+The timer starts at `run_task` and ends at the first matching event in GTK. For the button, the event is its click handler. Each command ran 20 times in rotating order. The first label lookup includes accessibility worker startup. The overall median was **4.36 ms**, the 95th percentile **61.54 ms** and the maximum **140.49 ms**. 94 of 100 events arrived within 50 ms. Engine return time had a **12.28 ms** median. A key can reach the app before the engine releases it, and an app can process queued input after the engine returns.
+
+| Input | Median time to first event |
+|---|---:|
+| Next tab | 1.62 ms |
+| Zoom in | 2.38 ms |
+| Page down | 9.36 ms |
+| Scroll down | 10.72 ms |
+| Click Apricot by accessible name | 16.89 ms |
+
+A [second 100-command run](../results/latency-overlay-20261221.json) used Xvfb with SHAPE 1.1 and the overlay active. All 100 inputs arrived. Median time to first event was **2.78 ms**, the 95th percentile **52.04 ms** and median engine return time **19.19 ms**. The two displays use different X servers, so the difference cannot be attributed to the overlay. On older servers with SHAPE 1.0, LiveDesk now skips the overlay to keep it from intercepting mouse clicks.
+
+The test excludes launch, dock submission, painted frames, speech and model generation. It checks delivery of the intended input. It does not measure how quickly an arbitrary application finishes processing a command. OsmoDive and LiveDesk have not been timed on the same hardware and tasks.
+
+To reproduce, use an empty disposable X11 desktop with a window manager, a private D-Bus session and the system Python GTK 3 and AT-SPI bindings. On Ubuntu these are provided by `python3-gi`, `gir1.2-gtk-3.0` and `gir1.2-atspi-2.0`. The GTK application must be able to publish its controls. Leave out `--labels` to test only keyboard and wheel input. Add `--overlay` to require a running click-through overlay.
+
+```bash
+python -m tests.latency_bench --isolated-display --labels --out latency.json
+```
+
+### Local Voice and streaming
+
+The separate voice check used five eSpeak NG phrases in US English, sampled at 24 kHz and supplied in real-time 20 ms chunks to Local Voice. A cached Whisper `base.en` model ran on an RTX 4060 Laptop GPU. The microphone and spoken replies were disabled. All five phrases reached the expected GTK handler without a planner request. The interval from the last non-silent sample to the first event ranged from 381 to 593 ms, with a median of 390 ms. The five samples exclude model loading and do not measure accuracy with human voices, noise or different accents.
+
+Local Voice starts decoding after 160 ms of silence. Short, recognized keyboard and wheel commands can be dispatched after 380 ms. Other requests normally wait for 620 ms. The detector uses an energy threshold, so its last voiced frame can precede the last nonzero sample. A continuation invalidates the draft. Local planning can prepare the command, look up controls and get the provider session ready, which can spend one fixed connection-check turn. It does not send unfinished transcripts to the desktop model. The control reader resolves a spoken click again before dispatch.
+
+Codex CLI 0.179.0 and Claude Code 2.1.353 were tested against loopback endpoints returning scripted JSON in two pieces. Both delivered the first complete action before the final result. The engine checks that streamed calls match the prefix of the final response and executes the remaining calls once. Completion waits for the final result. Codex's one-shot fallback still waits for the whole response. These checks establish event handling only. Windows desktop behavior and real microphone performance remain unmeasured. Live provider latency is measured below.
+
+### Model rounds and a research request
+
+December 21, 2026 · Linux X11 · Codex CLI 0.179.0 (ChatGPT plan, `gpt-6-luna`, effort `none`) and Claude Code 2.1.353 (Claude plan, `sonnet`, thinking off) · raw runs for [Codex](../results/research-codex-20261221.json) and [Claude](../results/research-claude-20261221.json)
+
+A session on the real desktop took **81.9 s** for one spoken request: open Google Docs, search for news about an upcoming model in a new tab, and write a report in the document. Its log showed 12 model rounds with a median of 5.5 s, one 12.8 s text search that failed, and input growing from 12,605 to 30,049 tokens.
+
+Each provider was then timed alone with a 960×600 screenshot and a one-key answer. The time is from sending the view to the first complete action.
+
+| Provider session | First action |
+|---|---:|
+| Codex, new thread for every view (earlier behavior) | 1.5–3.2 s |
+| Codex, same thread after one answer | 1.1–1.9 s |
+| Claude Code, first turn of a new process | 0.9–1.5 s |
+| Claude Code, same process after one answer | 0.7–0.9 s |
+
+Codex answered a 34-token prompt no faster than a 2,900-token one, so its floor is per request and not prompt size. Codex caches the prompt per thread. One Codex turn in these checks produced nothing for 54 s.
+
+LiveDesk now keeps one Codex thread or Claude process for a task. It prepares the next one while idle: at start, after each task, when the dock opens or its first character is typed, and on early Local Voice text. Preparing spends one small fixed turn per task. A Codex thread is replaced after 8 views and a Claude process after 14. A round with no output after 4 s (Codex) or 3 s (Claude) is interrupted and sent once more, only if none of its actions has run. The Claude process starts with no tools, MCP servers or user settings.
+
+The same request was then run end to end by `tests/research_bench.py`: the real engine and provider, real Chrome with a throwaway profile on a disposable Xvfb display, and local stand-in pages for Docs, a search page and three sources. The timer runs from `run_task` to its return. Both navigation steps ran locally. Each provider then needed five rounds: open the source, return to Docs, open a blank document, paste the report, confirm.
+
+| Provider | Runs | Correct reports | Time, each run | Median round |
+|---|---:|---:|---|---:|
+| Codex `gpt-6-luna` | 3 | 3 | 12.7, 14.1, 13.2 s | 1.8 s |
+| Claude Code `sonnet` | 3 | 3 | 9.1, 9.2, 9.4 s | 1.1 s |
+
+A report counted as correct when the document held the model name, preview date and language count from the source page. The round that writes the report takes 2.9 to 5.6 s because the provider generates its text. One earlier Claude run took 16.2 s when a round stalled for 6.8 s inside the CLI, before the retry limit was lowered from 6 s to 3 s.
+
+The full app was also started on a disposable Xvfb display with a compositor and a copy of the settings, and a two-action request was typed into its dock. It finished in 5.0 s with Codex and 3.8 s with Claude Code, one run each. That check found that a typed request left the dock as the active window, so the first round was shown only the dock. The engine now returns focus to the application behind it before the first view.
+
+These numbers come from three runs per provider on one machine, one network and one day. The stand-in pages load instantly and need no sign-in, cookie notice or scrolling, so the real Google pages will take longer. OsmoDive was not run on this machine, and the 81.9 s session used the real pages, so neither comparison is like for like.
+
+```bash
+python -m tests.research_bench --isolated-display --provider claude_code --model sonnet --runs 3
+```

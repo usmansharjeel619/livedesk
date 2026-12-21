@@ -24,6 +24,7 @@ os.environ.pop("QT_QPA_PLATFORM_PLUGIN_PATH", None)
 from PyQt5 import QtCore, QtGui, QtSvg, QtWidgets
 
 from .audio import check_mic_health, list_input_devices
+from .commands import plan_command
 from .config import (
     CONFIG_PATH,
     PROVIDER_MODELS,
@@ -43,7 +44,7 @@ from .icons import svg_icon
 from .live_orb import LiveOrbWidget
 from .local_voice import LocalVoiceSession
 from .macros import MacroCache
-from .overlay import Overlay
+from .overlay import Overlay, supports_click_through
 from .platform import platform_label, restore_system_cursors
 from .safety_policy import contains_secret_or_sensitive_input, redact_secrets
 from .screen import list_monitors
@@ -57,7 +58,6 @@ from .themes import (
     get_theme,
     normalize_cursor_style,
     normalize_theme_id,
-    ui_font_family,
 )
 from .voice import GPTLiveSession
 
@@ -860,6 +860,7 @@ class HudToast(QtWidgets.QWidget):
         self.setWindowFlags(
             QtCore.Qt.FramelessWindowHint
             | QtCore.Qt.WindowStaysOnTopHint
+            | QtCore.Qt.WindowDoesNotAcceptFocus
             | QtCore.Qt.Tool
         )
         self.setAttribute(QtCore.Qt.WA_TranslucentBackground, True)
@@ -2261,6 +2262,8 @@ class SettingsDialog(QtWidgets.QDialog):
         self._div(gv)
         self.sw_speech_int = self._switch_row(gv, "Mid-stream speech interruption & steering", "Pauses actions when you speak and redirects running tasks live", self.cfg.speech_interrupt)
         self._div(gv)
+        self.sw_speak = self._switch_row(gv, "Speak replies aloud", "Off: answers are only written on screen", self.cfg.speak_replies)
+        self._div(gv)
         self.s_standby = self._spin_row(gv, "Voice standby", "Pause inference after quiet seconds (5–60 s) until you speak", 0, 60, 5, self.cfg.standby_s)
         self.s_standby.setSpecialValueText("Off")
         self.s_standby.setSuffix(" s")
@@ -2410,6 +2413,8 @@ class SettingsDialog(QtWidgets.QDialog):
         self.s_budget = self._spin_row(gc, "Typed task token limit", "Stop before next turn once reported tokens reach limit", 0, 1000000, 1000, self.cfg.token_budget)
         self.s_budget.setSpecialValueText("Off")
         self._div(gc)
+        self.sw_accessibility = self._switch_row(gc, "Read visible controls first", "Use control names and positions for clicks and planning. Send a screenshot when needed.", self.cfg.use_accessibility)
+        self._div(gc)
         self.sw_auto_win = self._switch_row(gc, "Smart active-window auto-framing", "Crops focused windows for sharper precision and fewer tokens", self.cfg.auto_focus_window)
 
         self._section(col, "16×16 SKYDIVE GRID SPEED TEST")
@@ -2519,9 +2524,11 @@ class SettingsDialog(QtWidgets.QDialog):
         c.token_budget = self.s_budget.value()
         c.live_minutes = self.s_minutes.value()
         c.standby_s = max(5, self.s_standby.value()) if self.s_standby.value() else 0
+        c.use_accessibility = self.sw_accessibility.isChecked()
         c.auto_focus_window = self.sw_auto_win.isChecked()
         c.high_accuracy_mode = self.sw_high_acc.isChecked()
         c.speech_interrupt = self.sw_speech_int.isChecked()
+        c.speak_replies = self.sw_speak.isChecked()
         c.replace_system_cursor = self.sw_replace_cur.isChecked()
         c.use_overlay = self.sw_overlay.isChecked()
         c.use_safety = self.sw_safety.isChecked()
@@ -2551,7 +2558,7 @@ class SettingsDialog(QtWidgets.QDialog):
         self.theme = theme
         self.setStyleSheet(build_qss(theme))
         self.cursor_preview.set_appearance(theme, self.cfg.cursor_style)
-        for sw in (self.sw_auto_win, self.sw_high_acc, self.sw_live_video, self.sw_auto_tuck,
+        for sw in (self.sw_accessibility, self.sw_auto_win, self.sw_high_acc, self.sw_live_video, self.sw_auto_tuck,
                    self.sw_speech_int, self.sw_pure_mk, self.sw_overlay_tools, self.sw_confirm_actions,
                    self.sw_dom, self.sw_macros,
                    self.sw_replace_cur, self.sw_overlay, self.sw_safety, self.sw_confirm):
@@ -2610,6 +2617,7 @@ class SkydiveController(QtCore.QObject):
         self.voice: GPTLiveSession | None = None
         self._demo_overlay: Overlay | None = None
         self._engine_lock = threading.Lock()
+        self._restore_dock = False
         self._state_lock = threading.Lock()
         self._busy = False
         self._paused = False
@@ -2653,6 +2661,7 @@ class SkydiveController(QtCore.QObject):
         # 1. Floating Command Dock + Progress Pill + Popover + Ephemeral HUD Toast
         self.dock = SkydiveDock(self.theme)
         self.dock.input.set_history(self.cfg.command_history)
+        self.dock.input.textEdited.connect(self._on_dock_typing)
         self.dock.place_default(self.cfg.dock_x, self.cfg.dock_y)
         self.dock.set_mode_badge(self.cfg.pure_mouse_keyboard)
         self.progress_pill = ProgressPill(self.theme)
@@ -3002,12 +3011,30 @@ class SkydiveController(QtCore.QObject):
         if reason in (QtWidgets.QSystemTrayIcon.Trigger, QtWidgets.QSystemTrayIcon.DoubleClick):
             self._toggle_dock_visibility()
 
+    def _show_dock_inactive(self) -> None:
+        handle = self.dock.windowHandle()
+        if handle:
+            handle.setFlag(QtCore.Qt.WindowDoesNotAcceptFocus, True)
+        self.dock.setAttribute(QtCore.Qt.WA_ShowWithoutActivating, True)
+        self.dock.show()
+        QtGui.QGuiApplication.sync()
+        if handle:
+            handle.setFlag(QtCore.Qt.WindowDoesNotAcceptFocus, False)
+        self.dock.setAttribute(QtCore.Qt.WA_ShowWithoutActivating, False)
+
     def show_dock(self) -> None:
         self.dock.show()
         self.dock.raise_()
         self.dock.activateWindow()
         self.dock.input.setFocus()
         self._sync_progress_ui()
+        if self.engine is not None:
+            self.engine.prewarm()  # a request usually follows
+
+    def _on_dock_typing(self, text: str) -> None:
+        # The first character of a request: the provider session is ready by the time Enter is pressed.
+        if len(text) == 1 and self.engine is not None:
+            self.engine.prewarm()
 
     def _hide_dock(self) -> None:
         self.toast.hide()
@@ -3034,7 +3061,7 @@ class SkydiveController(QtCore.QObject):
     def _prewarm_engine(self) -> None:
         def _work():
             try:
-                self._ensure_engine(warmup=True)
+                self._ensure_engine(warmup=False).warmup()
             except Exception:
                 pass
         threading.Thread(target=_work, name="engine-prewarm", daemon=True).start()
@@ -3087,6 +3114,9 @@ class SkydiveController(QtCore.QObject):
             QtCore.QTimer.singleShot(450, self._toggle_voice)
 
     def _demo_cursor_live(self) -> None:
+        if not supports_click_through():
+            self._show_toast("Cursor preview requires X11 SHAPE 1.1 for click-through.", auto_hide_ms=3500)
+            return
         if self.engine is not None and self.engine.overlay is not None:
             self.engine.apply_appearance(self.cfg.theme, self.cfg.cursor_style, self.cfg.replace_system_cursor)
             self.engine.overlay.demo_cursor(3.2)
@@ -3113,8 +3143,6 @@ class SkydiveController(QtCore.QObject):
             key = c.resolve_api_key()
             gkey = c.resolve_gemini_key()
             dkey = c.resolve_deepseek_key()
-            if c.provider == "openai_api" and not key:
-                raise RuntimeError("Missing OpenAI API key. Open Preferences → Models & Keys to add it.")
             if c.provider == "gemini_api" and not gkey:
                 raise RuntimeError("Missing Gemini API key. Open Preferences → Models & Keys.")
             if c.provider == "deepseek_api" and not dkey:
@@ -3145,6 +3173,7 @@ class SkydiveController(QtCore.QObject):
                     confirm_risky=bool(c.confirm_risky_actions and c.confirm_risky),
                     confirm_cb=self._confirm_risky_sync,
                     auto_focus_window=c.auto_focus_window,
+                    use_accessibility=c.use_accessibility,
                     high_accuracy_mode=c.high_accuracy_mode,
                     theme_id=c.theme,
                     cursor_style=c.cursor_style,
@@ -3156,7 +3185,7 @@ class SkydiveController(QtCore.QObject):
                     use_dom_bridge=eff_dom,
                     use_macros=eff_macros,
                     on_step=lambda s: self.bridge.step_msg.emit(s),
-                    on_activity=lambda m, l: self.bridge.activity_msg.emit(m, l),
+                    on_activity=lambda mode, label: self.bridge.activity_msg.emit(mode, label),
                 )
                 self.engine = SkydiveEngine(**_supported_kwargs(SkydiveEngine.__init__, eng_kwargs))
                 if self.engine.overlay and self.live_orb.isVisible():
@@ -3241,7 +3270,7 @@ class SkydiveController(QtCore.QObject):
             self._last_action = ""
         self.bridge.task_started.emit(task)
         try:
-            eng = self._ensure_engine()
+            eng = self._ensure_engine(warmup=False)
             eng.reset_safety()
             rep = eng.run_task(task, max_steps=self.cfg.max_steps)
             toks = rep.total_in_tokens + rep.total_out_tokens
@@ -3266,6 +3295,10 @@ class SkydiveController(QtCore.QObject):
         if not txt:
             return
         self._save_history_if_safe(txt)
+        if (plan_command(txt) and not self._is_busy() and self.voice and self.voice.connected
+                and not getattr(self.voice, "is_task_active", False)):
+            self._launch_task(txt)
+            return
         if self.voice and self.voice.connected:
             self.voice.send_text(txt)
             self._show_toast(f"Sent to Live: {txt}", dot_color=self.theme.status_ok, auto_hide_ms=3500)
@@ -3287,8 +3320,17 @@ class SkydiveController(QtCore.QObject):
             self._task_step = 0
             self._last_action = ""
             self._last_error = ""
+        # Return keyboard focus to the previous application before issuing native input.
+        fast = plan_command(txt)
+        if fast:
+            self.toast.hide()
+        if fast and self.dock.isVisible():
+            self._restore_dock = True
+            self.dock.hide()
+            QtGui.QGuiApplication.sync()
         self.dock.set_dock_state("working", txt[:60])
-        self._show_toast(txt, meta="Starting...", dot_color=self.theme.status_warn)
+        if not fast:
+            self._show_toast(txt, meta="Starting...", dot_color=self.theme.status_warn)
         self._sync_progress_ui()
         threading.Thread(target=self._run_desktop_task_sync, args=(txt,), daemon=True).start()
 
@@ -3346,6 +3388,9 @@ class SkydiveController(QtCore.QObject):
             self._active_task = ""
             self._task_started_at = 0.0
         self._refresh_checkpoint_from_engine()
+        if self._restore_dock and not self._is_closing():
+            self._restore_dock = False
+            self._show_dock_inactive()
 
         live_on = bool(self.voice and self.voice.connected)
         if live_on:
@@ -3387,7 +3432,8 @@ class SkydiveController(QtCore.QObject):
             self._show_toast(text, dot_color=color, auto_hide_ms=4000)
 
     def _on_live_caption(self, speaker: str, text: str) -> None:
-        if not self.dock.isVisible():
+        # Replies are not spoken by default, so answers and errors are shown even while the dock is tucked.
+        if not self.dock.isVisible() and speaker not in ("LiveDesk", "Error"):
             return
         safe_text = self._redact(text)
         if speaker == "Error":
@@ -3638,7 +3684,9 @@ class SkydiveController(QtCore.QObject):
                         whisper_model=c.whisper_model,
                         input_device=c.audio_input_device,
                         provider_label=c.provider,
+                        speak_replies=c.speak_replies,
                         on_run_task=self._run_desktop_task_sync,
+                        on_early_transcript=lambda text: eng.prepare_command(text, warm_cli=True),
                         on_steer_task=lambda instr: (eng.steer(instr), f"Steering: {instr}")[1],
                         on_pause_task=_lv_pause,
                         on_resume_task=_lv_resume,
@@ -3719,6 +3767,7 @@ class SkydiveController(QtCore.QObject):
 
                 def _early_prep(_partial: str) -> None:
                     try:
+                        eng.prepare_command(_partial)
                         eng.feed.grab_now(timeout=0.08)
                         if not c.pure_mouse_keyboard and eng.dom and eng.dom.connected:
                             eng.dom.snapshot(max_elements=40, max_text=800)
@@ -3761,6 +3810,7 @@ class SkydiveController(QtCore.QObject):
                     on_error=lambda err: self.bridge.error_msg.emit(err),
                     on_disconnected=lambda _why: self.bridge.voice_state.emit(False),
                     speech_interrupt_enabled=c.speech_interrupt,
+                    enable_speaker=c.speak_replies,
                 )
                 v = GPTLiveSession(**_supported_kwargs(GPTLiveSession.__init__, v_kwargs))
                 eng.set_live_frame_push(v.push_video_frame)
@@ -3794,6 +3844,9 @@ class SkydiveController(QtCore.QObject):
             self.live_orb.show_orb(monitor_rect=self._current_monitor_rect())
             if self.cfg.auto_tuck_dock_on_live:
                 self._hide_dock()
+            elif self.dock.isActiveWindow():
+                self.dock.hide()
+                self._show_dock_inactive()
             if self.engine and self.engine.overlay:
                 self.engine.overlay.set_hud_visible(False)
         else:

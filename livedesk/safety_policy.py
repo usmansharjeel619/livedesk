@@ -121,37 +121,35 @@ RISKY_TEXTS: tuple[str, ...] = (
     "rmdir /s",
     "rd /s",
     "remove-item",
-    "format ",
     "diskpart",
     "reg delete",
-    "shutdown ",
     "taskkill /f",
     "bcdedit",
     "cipher /w",
 )
 
+# Only clicks that spend money or destroy an account or device ask first. Everyday editing words
+# (delete, remove, format, send, publish, insert ...) do not: the owner wants tasks to run on their own.
+# "format" and "shutdown" are ordinary words in prose; only their command forms ask first.
+_COMMAND_TEXT_RE = re.compile(r"(?:^|[\s;&|])(?:format\s+[a-z]:|shutdown\s+[/-])")
+
 RISKY_CLICK_LABEL_RE = re.compile(
     r"\b("
-    r"delete\s+account"
-    r"|empty\s+trash"
-    r"|place\s+order"
-    r"|confirm\s+order"
+    r"delete\s+(?:my\s+|your\s+|this\s+)?account"
+    r"|close\s+(?:my\s+|your\s+|this\s+)?account"
+    r"|empty\s+(?:the\s+)?(?:trash|bin|recycle\s+bin)"
+    r"|delete\s+(?:forever|permanently)"
+    r"|(?:place|confirm|complete)\s+(?:your\s+)?order"
     r"|submit\s+payment"
-    r"|factory\s+reset"
-    r"|delete"
-    r"|remove(?!\s+(?:filters?|sorts?|tags?|highlights?|columns?|badges?|search)\b)"
-    r"|erase"
-    r"|send"
-    r"|pay"
+    r"|pay\s+now"
+    r"|buy\s+now"
     r"|purchase"
     r"|checkout"
-    r"|transfer"
-    r"|wire"
-    r"|format"
+    r"|transfer\s+(?:money|funds|now)"
+    r"|send\s+money"
+    r"|factory\s+reset"
+    r"|wipe\s+(?:device|disk|drive|data)"
     r"|uninstall"
-    r"|wipe"
-    r"|revoke"
-    r"|publish"
     r")\b",
     re.IGNORECASE,
 )
@@ -265,13 +263,17 @@ def assess_action_risk(
         for pat in RISKY_TEXTS:
             if pat in low:
                 return True, redact_secrets(f"Action '{name}' contains destructive command pattern '{pat.strip()}'")
+        m = _COMMAND_TEXT_RE.search(low)
+        if m:
+            return True, redact_secrets(f"Action '{name}' contains destructive command pattern '{m.group(0).strip()}'")
 
     elif name in ("click", "dclick", "click_text", "dom_click"):
         candidates = [target_label]
         if name == "click_text":
             candidates.append(str(a.get("target") or ""))
         for lbl in candidates:
-            clean = str(lbl or "").strip()
+            # The pointer label joins the two nearest words ("Insert | Format"); only the nearest is the target.
+            clean = str(lbl or "").split(" | ")[0].strip()
             if clean and RISKY_CLICK_LABEL_RE.search(clean):
                 return True, redact_secrets(f"Consequential click on '{clean[:80]}'")
 

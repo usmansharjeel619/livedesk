@@ -32,6 +32,31 @@ ROOT = Path(__file__).resolve().parent.parent
 # ---------------------------------------------------------------------------
 # Click-through helper (belt-and-suspenders on top of Qt.WindowTransparentForInput)
 # ---------------------------------------------------------------------------
+def supports_click_through() -> bool:
+    """X11 SHAPE 1.0 has no separate input region. A fullscreen HUD would eat clicks."""
+    if sys.platform == "win32":
+        return True
+    try:
+        x11 = ctypes.CDLL("libX11.so.6")
+        xext = ctypes.CDLL("libXext.so.6")
+        x11.XOpenDisplay.restype = ctypes.c_void_p
+        x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+        xext.XShapeQueryVersion.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int),
+                                             ctypes.POINTER(ctypes.c_int)]
+        display = x11.XOpenDisplay(None)
+        if not display:
+            return False
+        try:
+            major, minor = ctypes.c_int(), ctypes.c_int()
+            if not xext.XShapeQueryVersion(display, ctypes.byref(major), ctypes.byref(minor)):
+                return False
+            return (major.value, minor.value) >= (1, 1)
+        finally:
+            x11.XCloseDisplay(display)
+    except (OSError, AttributeError):
+        return False
+
+
 def _make_click_through(win_id: int) -> None:
     if sys.platform == "win32":
         try:

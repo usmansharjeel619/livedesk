@@ -94,12 +94,34 @@ Add-Type -Name C -Namespace Ld -MemberDefinition '[DllImport("user32.dll")] publ
   overlay drawing, approval dialog on a live screen or Chrome bridge was tried. Linux was not tested.
 - At the last setup check (20 December 2026) no API key was set and the default provider was OpenAI API.
 
+## Speed work (21 December 2026, Linux clone)
+
+Done on the owner's Linux PC at `/mnt/4TB_Storage/livedesk` after comparing with
+[OsmoDive](https://github.com/shreyvaughn/osmodive). Method and numbers: `docs/performance.md`.
+
+- Local commands (`livedesk/commands.py`): exact requests such as "next tab" or "page down" run with no model call.
+- Read-only control names through AT-SPI / UI Automation (`livedesk/a11y.py`, `a11y_worker.py`).
+- Local Voice: 20 ms chunks, early decode, CUDA Whisper with CPU fallback.
+- Codex and Claude Code backends stream actions, keep one session per task, prepare the next one while idle
+  (one small fixed turn per task) and retry a silent round once before any action has run.
+- A "open Docs, search in a new tab, write a report" request opens both pages locally (Full mode only).
+- A request typed in the dock now acts on the application behind it. Before, the dock was still the active
+  window and the first model round saw only the dock.
+- Tests: 109 of 109 pass on Linux. `tests/research_bench.py` runs that request end to end on a throwaway Xvfb
+  display: median 13.2 s with Codex `gpt-6-luna`, 9.2 s with Claude Code `sonnet`, 3 of 3 correct each.
+- The app was started on a throwaway Xvfb display (xfwm4 with compositing, a copy of the settings) and a request
+  was typed in its dock: 5.0 s with Codex and 3.8 s with Claude Code for a two-action task.
+- Not verified: Windows (none of this was run there), the real Google pages, voice with the new session warm-up,
+  Gemini and DeepSeek backends, and long idle periods.
+- Seen, not fixed: after SIGTERM the app leaves its `livedesk.desktop --clipboard-server` child running.
+- To run anything with a model on Linux without touching the real desktop, copy the approach in
+  `tests/research_bench.py`: `open_url` starts `google-chrome <url>`, which would open tabs in the owner's browser
+  unless a wrapper with its own `--user-data-dir` is first in `PATH`.
+
 ## Known issues on Windows
 
 - `logs\livedesk.err.log` showed an unauthenticated Hugging Face Hub warning at start (20 December 2026).
 - `libtesseract` is not loaded (the installed Tesseract is not found by name), so grounding uses RapidOCR only.
-- `README.md` does not yet say that Pure Mouse & Keyboard is the default, which turns off the Chrome DOM bridge
-  and macro replay it describes.
 - `docs/manual_checklist.md` section 3.2 says `app.py` does not pass pause / resume / end-session to Local Voice.
   The code now passes them; not checked live.
 
@@ -111,6 +133,10 @@ Add-Type -Name C -Namespace Ld -MemberDefinition '[DllImport("user32.dll")] publ
   attach to any Chrome listening on `127.0.0.1:9222` and read and act in its tabs (set `LIVEDESK_CDP_PORT` or switch
   the bridge off to avoid that). The bridge on port 18765 now rejects clients that send no extension Origin.
 - The click approval depends on OCR reading the label under the pointer; an unread label is not asked about.
+- Since 21 December 2026 (owner's request) click approval asks only for money and account- or device-destroying
+  labels (pay now, buy now, checkout, place order, delete account, empty trash, factory reset, uninstall), using the
+  nearest OCR word only. Delete, send, format, publish and other editing clicks run without asking. Typed text asks
+  only for shell-destructive commands. Replies are never spoken unless "Speak replies aloud" is turned on.
 - The Gemini subscription backend runs `gemini -y` or `agy --dangerously-skip-permissions`
   (`livedesk/backends.py`), so the CLI's own tools are auto-approved, outside LiveDesk's mode and approvals.
 

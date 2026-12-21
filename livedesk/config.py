@@ -234,6 +234,7 @@ class LiveDeskConfig:
     window_width: int = 800
     jpeg_quality: int = 62
     auto_focus_window: bool = True
+    use_accessibility: bool = True
     use_dom_bridge: bool = True           # Local Chrome MV3 DOM Bridge (3ms zero-image web control)
     use_macros: bool = True               # Replay verified deterministic local macros at 0 tokens
     use_overlay: bool = True
@@ -244,6 +245,7 @@ class LiveDeskConfig:
     confirm_risky_actions: bool = True    # Require approval for risky keys/text/clicks via safety_policy
     high_accuracy_mode: bool = True       # Precision zoom recovery + pre-done verification gate
     speech_interrupt: bool = True         # Mid-stream speech barge-in & live task steering
+    speak_replies: bool = False           # Replies are shown on screen; never spoken unless turned on
     max_steps: int = 40
     live_minutes: int = 0                # Optional connection limit, including reconnects
     standby_s: int = 0                   # Optional GPT-Live WebRTC standby (5..60 s)

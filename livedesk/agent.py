@@ -9,11 +9,10 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import os
 import sys
-from pathlib import Path
 
 from . import safety_policy
+from .commands import plan_command
 from .config import PROVIDER_IDS, LiveDeskConfig
 from .skydive import SkydiveEngine, StepLog
 
@@ -47,6 +46,7 @@ def main() -> None:
     ap.add_argument("--quality", type=int, default=62, help="JPEG quality")
     ap.add_argument("--max-steps", type=int, default=20)
     ap.add_argument("--token-budget", type=int, help="Stop before another step after this many reported tokens (0 disables)")
+    ap.add_argument("--no-accessibility", action="store_true", help="Skip read-only control lookup")
     ap.add_argument("--no-focus-window", action="store_true", help="Always send full desktop")
     ap.add_argument("--no-overlay", action="store_true", help="Disable click-through HUD & ripples")
     ap.add_argument("--no-safety", action="store_true", help="Disable mouse-move / double-Esc kill switch")
@@ -62,8 +62,6 @@ def main() -> None:
 
     cfg = LiveDeskConfig.load()
     key = load_key(args.openai_key_file)
-    if args.provider == "openai_api" and not key:
-        sys.exit("Set OPENAI_API_KEY, pass --openai-key-file, or use --provider codex_sub|claude_code|gemini_sub")
 
     secrets = cfg.configured_secrets()
     if key and key not in secrets:
@@ -85,13 +83,15 @@ def main() -> None:
         use_safety=not args.no_safety,
         confirm_risky=not args.no_confirm,
         auto_focus_window=not args.no_focus_window,
+        use_accessibility=cfg.use_accessibility and not args.no_accessibility,
         on_step=lambda s: print_step(s, secrets),
         token_budget=cfg.token_budget if args.token_budget is None else max(0, args.token_budget),
         pure_mouse_keyboard=pure_mk,
         enable_overlay_tools=cfg.enable_overlay_tools,
     )
 
-    engine.warmup()
+    if not args.task or not plan_command(args.task):
+        engine.warmup()
     print(
         f"LiveDesk Skydive ready: {engine.feed.screen_w}x{engine.feed.screen_h} ({engine.feed.backend}), "
         f"brain={args.brain}, tier={args.tier}, pure_mk={pure_mk}, auto_window={not args.no_focus_window}"
@@ -122,6 +122,8 @@ def main() -> None:
                 status = "DONE" if rep.completed else ("ABORTED" if rep.aborted else "INCOMPLETE")
                 safe_summary = safety_policy.redact_secrets(rep.summary, secrets)
                 print(f"[{status}] {rep.total_s:.2f}s ({len(rep.steps)} steps) — {safe_summary}")
+    except RuntimeError as error:
+        sys.exit(safety_policy.redact_secrets(str(error), secrets))
     finally:
         engine.close(close_spawned=args.close_spawned)
 

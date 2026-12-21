@@ -1,12 +1,13 @@
 """Local zero-API-cost Voice Session (offline faster-whisper STT + Codex/Claude/Gemini Subscription + local TTS).
 
 Runs 100% locally for speech recognition and speech synthesis, routing every spoken
-command directly to the user's configured subscription provider (`codex_sub`, `claude_code`,
+non-local command to the user's configured subscription provider (`codex_sub`, `claude_code`,
 `gemini_sub`, etc.) so ZERO paid OpenAI API credits are ever consumed.
 """
 from __future__ import annotations
 
 import collections
+from concurrent.futures import Future, ThreadPoolExecutor
 import logging
 import math
 import os
@@ -22,8 +23,14 @@ from typing import Callable
 import numpy as np
 
 from .audio import AudioIO
+from .commands import plan_command
 
 SAMPLE_RATE = 24000
+FRAME_MS = 20
+MIN_VOICE_MS = 200
+DECODE_AFTER_MS = 160
+SHORT_PAUSE_MS = 380
+FINAL_PAUSE_MS = 620
 
 _log = logging.getLogger("livedesk.live")
 
@@ -58,6 +65,7 @@ class LocalVoiceSession:
         whisper_model: str = "base.en",
         input_device: str = "",
         on_run_task: Callable[[str], str],
+        on_early_transcript: Callable[[str], None] | None = None,
         on_steer_task: Callable[[str], str] | None = None,
         on_stop_task: Callable[[], str] | None = None,
         on_pause_task: Callable[[], str | None] | None = None,
@@ -69,12 +77,13 @@ class LocalVoiceSession:
         on_error: Callable[[str], None] | None = None,
         on_disconnected: Callable[[str], None] | None = None,
         is_task_busy: Callable[[], bool] | None = None,
-        speak_replies: bool = True,
+        speak_replies: bool = False,
         provider_label: str = "Local Voice",
     ):
         self.whisper_model_name = whisper_model or "base.en"
         self.input_device = input_device or ""
         self.on_run_task = on_run_task
+        self.on_early_transcript = on_early_transcript
         self.on_steer_task = on_steer_task
         self.on_stop_task = on_stop_task
         self.on_pause_task = on_pause_task
@@ -89,7 +98,7 @@ class LocalVoiceSession:
         self.speak_replies = bool(speak_replies)
         self.provider_label = (provider_label or "Local Voice").strip() or "Local Voice"
 
-        self.audio = AudioIO(sample_rate=SAMPLE_RATE, input_device=self.input_device)
+        self.audio = AudioIO(sample_rate=SAMPLE_RATE, chunk_ms=FRAME_MS, input_device=self.input_device)
         self._mic_q: queue.Queue[bytes] = queue.Queue(maxsize=200)
         self._dispatch_q: queue.Queue[str | None] = queue.Queue()
         self._dispatch_lock = threading.Lock()
@@ -179,6 +188,11 @@ class LocalVoiceSession:
 
     def _enqueue_dispatch(self, text: str) -> None:
         if self._stop_evt.is_set() or not text:
+            return
+        # The dispatch thread can be waiting on a long-running task. Keep voice
+        # cancellation, pause and steering responsive while it waits.
+        if self._is_task_busy():
+            self._dispatch_utterance(text)
             return
         self._ensure_dispatch_worker()
         self._dispatch_q.put(text)
@@ -336,14 +350,34 @@ class LocalVoiceSession:
                     self._tts_end_t = 0.0
 
     def _load_whisper(self):
+        import ctranslate2
         from faster_whisper import WhisperModel
+
         threads = max(2, min(6, (os.cpu_count() or 4) // 2))
-        return WhisperModel(
-            self.whisper_model_name,
-            device="cpu",
-            compute_type="int8",
-            cpu_threads=threads,
+        if os.environ.get("LIVEDESK_WHISPER_DEVICE", "auto").lower() != "cpu":
+            try:
+                # Some CUDA installations load the model but abort the process on the
+                # first convolution. Probe a cached model outside the desktop app.
+                if ctranslate2.get_cuda_device_count() and self._cuda_works():
+                    model = WhisperModel(self.whisper_model_name, device="cuda", compute_type="float16",
+                                         cpu_threads=threads, local_files_only=True)
+                    _log.info("LOCAL_VOICE using CUDA")
+                    return model
+            except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):
+                _log.info("LOCAL_VOICE CUDA unavailable, using CPU")
+        return WhisperModel(self.whisper_model_name, device="cpu", compute_type="int8", cpu_threads=threads)
+
+    def _cuda_works(self) -> bool:
+        probe = (
+            "import sys,numpy as np; from faster_whisper import WhisperModel; "
+            "m=WhisperModel(sys.argv[1], device='cuda', compute_type='float16', local_files_only=True); "
+            "list(m.transcribe(np.zeros(16000, dtype=np.float32), language='en', beam_size=1, temperature=0.0)[0])"
         )
+        return subprocess.run(
+            [sys.executable, "-c", probe, self.whisper_model_name], timeout=10,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+        ).returncode == 0
 
     @staticmethod
     def _resample_24k_to_16k(pcm16_24k: bytes) -> np.ndarray:
@@ -368,6 +402,9 @@ class LocalVoiceSession:
             audio_16k,
             language="en",
             beam_size=1,
+            temperature=0.0,
+            without_timestamps=True,
+            hotwords="Scroll up, scroll down, page up, page down, zoom in, zoom out, click, next tab, previous tab, stop.",
             best_of=1,
             vad_filter=True,
             condition_on_previous_text=False,
@@ -448,7 +485,18 @@ class LocalVoiceSession:
             except Exception:
                 pass
 
+    def _decode_ahead(self, audio: bytes) -> str:
+        text = self._transcribe(audio)
+        if text and self.on_early_transcript and not self._stop_evt.is_set() and not self.muted:
+            try:
+                self.on_early_transcript(text)
+            except Exception:
+                _log.debug("Could not prepare voice command", exc_info=True)
+        return text
+
     def _run(self) -> None:
+        # Whisper is single-owner. Partial decoding never blocks the mic reader.
+        decoder = ThreadPoolExecutor(max_workers=1, thread_name_prefix="voice-decode")
         try:
             self.on_status(f"Loading local Whisper ({self.whisper_model_name}, $0 API)...")
             self._whisper = self._load_whisper()
@@ -459,8 +507,10 @@ class LocalVoiceSession:
             self.on_status(f"Local Voice Ready ($0 API · {self.provider_label})")
             _log.info("LOCAL_VOICE connected model=%s", self.whisper_model_name)
 
-            # Adaptive VAD over 20 ms PCM16 frames (480 samples @ 24 kHz)
-            pre_roll: collections.deque[bytes] = collections.deque(maxlen=14)  # ~280ms pre-roll
+            pre_roll: collections.deque[bytes] = collections.deque(maxlen=280 // FRAME_MS)
+            candidate: Future | None = None
+            preview: Future | None = None
+            preview_sent = False
             speech_buf = bytearray()
             in_speech = False
             speech_frames = 0
@@ -475,6 +525,9 @@ class LocalVoiceSession:
                 if not chunk:
                     continue
                 if self.muted or self.is_speaking:
+                    if candidate:
+                        candidate.cancel()
+                        candidate = None
                     in_speech = False
                     speech_buf.clear()
                     speech_frames = 0
@@ -491,6 +544,7 @@ class LocalVoiceSession:
                     pre_roll.append(chunk)
                     if rms > thresh:
                         in_speech = True
+                        preview_sent = False
                         speech_buf.clear()
                         for prev in pre_roll:
                             speech_buf.extend(prev)
@@ -503,26 +557,48 @@ class LocalVoiceSession:
                     if rms > thresh * 0.72:
                         speech_frames += 1
                         silence_frames = 0
+                        # A continuation invalidates the entire proposed utterance.
+                        if candidate:
+                            candidate.cancel()
+                            candidate = None
+                        if (self.on_early_transcript and not preview_sent and speech_frames * FRAME_MS >= 760
+                                and (preview is None or preview.done())):
+                            preview = decoder.submit(self._decode_ahead, bytes(speech_buf))
+                            preview_sent = True
                     else:
                         silence_frames += 1
 
-                    # End of speech: ~0.72s silence (36 frames) or 12s max utterance (600 frames)
-                    if silence_frames >= 36 or len(speech_buf) >= SAMPLE_RATE * 2 * 12:
-                        pcm_out = bytes(speech_buf)
-                        min_ok = speech_frames >= 10  # >= 200ms of voiced energy
+                    quiet_ms = silence_frames * FRAME_MS
+                    min_ok = speech_frames * FRAME_MS >= MIN_VOICE_MS
+                    if quiet_ms == DECODE_AFTER_MS and min_ok:
+                        candidate = decoder.submit(self._decode_ahead, bytes(speech_buf))
+                    end_ms = FINAL_PAUSE_MS
+                    if candidate and candidate.done() and not candidate.exception():
+                        draft = candidate.result()
+                        command = plan_command(draft)
+                        if (command and not command.label) or _STOP_RE.match(draft) or _PAUSE_RE.match(draft):
+                            end_ms = SHORT_PAUSE_MS
+                    if quiet_ms >= end_ms or len(speech_buf) >= SAMPLE_RATE * 2 * 12:
+                        # Only reuse a transcript when no voiced frame has arrived since decoding.
+                        text = ""
+                        if min_ok:
+                            if candidate is None:
+                                candidate = decoder.submit(self._transcribe, bytes(speech_buf))
+                            text = candidate.result()
+                            if not text and quiet_ms >= FINAL_PAUSE_MS:
+                                text = decoder.submit(self._transcribe, bytes(speech_buf)).result()
+                        candidate = None
                         in_speech = False
                         speech_buf.clear()
-                        speech_frames = 0
-                        silence_frames = 0
+                        speech_frames = silence_frames = 0
                         pre_roll.clear()
-                        if min_ok:
-                            txt = self._transcribe(pcm_out)
-                            if txt and not self._stop_evt.is_set():
-                                self._enqueue_dispatch(txt)
+                        if text and not self._stop_evt.is_set() and not self.muted:
+                            self._enqueue_dispatch(text)
         except Exception as e:
             _log.warning("LOCAL_VOICE error (%s)", type(e).__name__)
             self.on_error(f"Local Voice error ({type(e).__name__})")
         finally:
+            decoder.shutdown(wait=False, cancel_futures=True)
             self.connected = False
             self.usage["voice_s"] = self.session_seconds
             try:

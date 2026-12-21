@@ -17,6 +17,7 @@ import os
 import re
 import threading
 import time
+from concurrent.futures import Future
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -528,7 +529,9 @@ class _WarmRapidOCR:
             self._init_done = True
             try:
                 from rapidocr_onnxruntime import RapidOCR
-                self._ocr = RapidOCR(use_angle_cls=False)
+                # A thread pool per model per CPU core makes small desktop scans
+                # much slower on large machines, especially alongside Whisper.
+                self._ocr = RapidOCR(use_cls=False, intra_op_num_threads=2, inter_op_num_threads=1)
                 self._available = True
             except Exception:
                 self._ocr = None
@@ -754,6 +757,7 @@ class LocalGrounder:
         kind: str = "auto",
         occurrence: int = 1,
         cache_key: tuple | None = None,
+        deadline: float = float("inf"),
     ) -> MatchBox | None:
         """Find `target` text or icon inside `img` and refine click point for checkbox/radio/input."""
         if img is None or img.size == 0:
@@ -776,17 +780,17 @@ class LocalGrounder:
         else:
             lines = []
         cands = _match_phrases_in_lines(lines, target) if lines else []
-        if not cands and self._tess.available:
+        if not cands and time.monotonic() < deadline and self._tess.available:
             # Lazy scan of opposite-polarity dark/light CTA buttons (~15 ms, then cached!)
             lines = self._scan_lines(img, cache_key=cache_key, psm=11, include_contrast=True)
             cands = _match_phrases_in_lines(lines, target)
-        if not cands and self._tess.available:
+        if not cands and time.monotonic() < deadline and self._tess.available:
             # Fallback with PSM 6 (uniform block) for dense tables/cards where PSM 11 misses short words.
             lines6 = self._scan_lines(img, cache_key=None, psm=6, include_contrast=False)
             cands = _match_phrases_in_lines(lines6, target)
             if cands:
                 lines = lines6
-        if not cands and not ran_rapid and self._rapid.available:
+        if not cands and not ran_rapid and time.monotonic() < deadline and self._rapid.available:
             # Tier 2 ONNX RapidOCR fallback (catches faint gray placeholders & styled buttons!)
             rwords = self._rapid.scan_words(img)
             if rwords:
@@ -929,3 +933,43 @@ class LocalGrounder:
         if not hits:
             return ""
         return " | ".join(h[0] for h in hits[:2])[:48]
+
+
+class TargetReader:
+    """One bounded OCR scan at a time, independent of the click approval reader."""
+
+    def __init__(self) -> None:
+        self._reader = LocalGrounder()
+        self._lock = threading.Lock()
+        self._busy = self._closed = False
+
+    def find(self, img: np.ndarray, target: str, *, deadline: float, **kwargs) -> MatchBox | None:
+        with self._lock:
+            if self._closed or self._busy or time.monotonic() >= deadline:
+                raise TimeoutError
+            self._busy = True
+        # The worker only sees a private image copy. Late results have no
+        # callback into the task and can never dispatch input.
+        result = Future()
+
+        def scan() -> None:
+            try:
+                match = self._reader.find_target(img, target, deadline=deadline, **kwargs)
+            except Exception as error:
+                result.set_exception(error)
+                return
+            finally:
+                with self._lock:
+                    self._busy = False
+                    if self._closed:
+                        self._reader.close()
+            result.set_result(match)
+
+        threading.Thread(target=scan, name="target-ocr", daemon=True).start()
+        return result.result(timeout=max(0, deadline - time.monotonic()))
+
+    def close(self) -> None:
+        with self._lock:
+            self._closed = True
+            if not self._busy:
+                self._reader.close()

@@ -358,11 +358,11 @@ class BatchingAndBackendsTests(unittest.TestCase):
 
         with patch("livedesk.backends.shutil.which", return_value="claude"):
             c = ClaudeCodeBackend()
-            mock_proc = Mock()
-            c._proc = mock_proc
+            session = Mock()
+            c._proc = session
             c.cancel()
             self.assertTrue(c._cancelled)
-            mock_proc.terminate.assert_called_once()
+            session.close.assert_called_once()
 
         with patch("livedesk.backends.shutil.which", return_value="codex"):
             cx = CodexSubBackend()
@@ -858,11 +858,15 @@ class SecurityConfigDomMacroTests(unittest.TestCase):
         for cmd in ("rm -rf /tmp/foo", "del /s /q C:\\temp", "Remove-Item foo -Recurse", "taskkill /f /im app.exe"):
             self.assertTrue(safety_policy.assess_action_risk("type", {"text": cmd})[0], f"Missed risky text: {cmd}")
         self.assertFalse(safety_policy.assess_action_risk("type", {"text": "hello world"})[0])
+        self.assertTrue(safety_policy.assess_action_risk("type", {"text": "format c: /q"})[0])
+        self.assertFalse(safety_policy.assess_action_risk(
+            "type", {"text": "The report format covers the shutdown of the old model."})[0])
 
         # Destructive click labels flagged; benign ones allowed
-        for lbl in ("Delete Account", "Send", "Pay", "Confirm Order"):
+        for lbl in ("Delete Account", "Pay now", "Confirm Order", "Empty Trash", "Buy now | Add to cart"):
             self.assertTrue(safety_policy.assess_action_risk("click", {}, target_label=lbl)[0], f"Missed label: {lbl}")
-        for lbl in ("Settings", "Remove Filter", "Cancel"):
+        for lbl in ("Settings", "Remove Filter", "Cancel", "Send", "Delete", "Format", "Insert | Format",
+                    "Insert table", "Publish", "Share | Buy now"):
             self.assertFalse(safety_policy.assess_action_risk("click", {}, target_label=lbl)[0], f"False positive: {lbl}")
 
         # Secret redaction & detection

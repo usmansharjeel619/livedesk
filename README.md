@@ -2,33 +2,143 @@
 
 # LiveDesk
 
-**An open-source alternative to OpenAI Skydive: a real-time AI operator for your desktop.**
+### Tell your computer what to do. Watch it do it.
 
-Talk or type. LiveDesk watches your screen, clicks and types for you, and draws on top of your display.
-It runs on Linux (X11) and Windows and works with OpenAI, Claude, Gemini, DeepSeek, or your existing CLI subscriptions.
+**An open-source, real-time AI operator for Linux and Windows.**<br>
+It watches your screen, moves the real mouse, types on the real keyboard, and draws on top of your display,
+driven by your voice or one typed line.
 
-[Features](#features) · [Comparison with Skydive](#livedesk-vs-openai-skydive) · [Performance report](docs/performance.md) · [Benchmarks](#benchmarks) · [Quick start](#quick-start) · [Architecture](#architecture)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE)
+![Platforms](https://img.shields.io/badge/platforms-Linux%20X11%20%7C%20Windows%2010%2F11-257de0)
+![Python](https://img.shields.io/badge/python-%E2%89%A43.12-257de0)
+![Models](https://img.shields.io/badge/models-OpenAI%20%7C%20Claude%20%7C%20Gemini%20%7C%20DeepSeek-6a4ce2)
+![Cost](https://img.shields.io/badge/runs%20on-your%20existing%20Claude%20%2F%20Codex%20plan-f2a600)
+
+[What it can do](#what-it-can-do) · [Speed](#speed) · [Quick start](#quick-start) · [vs. OpenAI Skydive](#livedesk-vs-openai-skydive) · [Performance report](docs/performance.md) · [Architecture](#architecture)
 
 </div>
 
 ---
 
+> **"Open my Google doc, search the latest AI news in a new tab, and write a report in the doc."**
+>
+> LiveDesk opens the document, opens a new tab, searches, reads the source, comes back and writes the report:
+> **9.2 seconds** with a Claude Code subscription, measured end to end on a test display.
+> Earlier the same request took 81.9 s. [How that was measured ↓](#speed)
+
 ## Why LiveDesk
 
-OpenAI launched **Skydive** in December 2026. It is a ChatGPT feature for macOS that streams live video of your desktop to a model, so the model can act while it watches instead of waiting for a screenshot after every step. OpenAI describes the Mac release and plan availability in its [Skydive announcement](https://openai.com/index/meet-skydive/).
+OpenAI launched **Skydive** in December 2026: a ChatGPT feature for macOS that streams live video of your desktop
+to a model, so it acts while it watches instead of waiting for a screenshot after every step
+([announcement](https://openai.com/index/meet-skydive/)). LiveDesk brings the same idea to everyone else:
 
-LiveDesk applies the same ideas, with these differences:
+- 🔓 **Open source, MIT.** Read, change and self-host every part.
+- 🐧 **Linux and Windows,** with native X11 and Win32 input and capture. No VM, no browser sandbox: your real apps.
+- 🧠 **Any model.** OpenAI, Claude, Gemini, DeepSeek, or the **Claude Code / Codex / Gemini CLI subscription you already pay for**, at $0 extra API cost.
+- ⚡ **Fast by design.** Warm model sessions, instant local commands, accessibility names instead of screenshots when possible. Every step's latency is logged.
+- 🙊 **Quiet and hands-off.** It does the work without asking at every click, and answers on screen instead of talking back.
 
-- **It is open source.** You can read, change and self-host every part.
-- **It runs on Linux and Windows,** using native X11 and Win32 input and capture.
-- **It works with several providers.** Choose a model per task, or use a subscription you already pay for.
-- **It shows where the time goes.** Every step's latency is logged, and the benchmark suites are in this repo.
+## What it can do
 
-## Features
+Say it or type it in the floating command bar. A few requests LiveDesk has completed, with the time it took:
+
+| You ask | What LiveDesk does | Time |
+|---|---|---:|
+| *"Open the Google doc, search AI news in a new tab, write the report in the document"* | Opens Docs and a search tab, reads the source, returns to Docs, writes the report | **9.2 s** ¹ |
+| *"Fill in this order form"* (8 fields, 2 dropdowns, a radio button, a checkbox, submit) | Fills and submits a dense form | **13.6 s** ² |
+| *"Add two items to the cart, apply the coupon, place the order"* | Runs a full e-commerce checkout flow | **8.2 s** ² |
+| *"Finish the 3-step workspace setup wizard"* | Clicks through a multi-page wizard | **8.5 s** ² |
+| *"Compute this total, copy it, save it to a file"* | Works across several apps and checks the file on disk | **9.7 s** ² |
+| *"Tile these two windows and circle the = key"* | Arranges windows, then draws on screen | **3.8 s** ² |
+| *"Open Alan Turing's Wikipedia page and tell me his birth date"* | Searches, reads, answers on screen | **2.8 s** ² |
+| *"Next tab"*, *"page down"*, *"zoom in"* | Runs locally with no model call | **< 0.01 s** ³ |
+
+¹ Claude Code `sonnet`, median of 3 runs on stand-in pages ([method](docs/performance.md#model-rounds-and-a-research-request)).
+² OpenAI API, `complex_tests` and everyday suite from the original release ([results](#earlier-results-from-the-original-release)).
+³ Median 2.8–4.4 ms to the first input event ([method](docs/performance.md#local-command-latency)).
+
+More things to try: *"reply to this email saying I'll be there at 3"*, *"put these numbers into a table in the doc"*,
+*"circle where I should click to export"*, *"switch to the Slack window"*. While it works you can say
+*"wait, use 18 instead"* to steer it, or *"stop"*.
+
+## Speed
+
+<p align="center"><img src="docs/assets/speed.svg" alt="Research request: 81.9 s before, 13.2 s with Codex and 9.2 s with Claude Code now. Model round: 5.5 s before, 1.8 s and 1.1 s now." width="760"></p>
+
+| | Before (Codex) | Now, Codex `gpt-6-luna` | Now, Claude Code `sonnet` |
+|---|---:|---:|---:|
+| Research request, start to finish | 81.9 s | **13.2 s** (6× faster) | **9.2 s** (9× faster) |
+| One model round (see screen, decide, act) | 5.5 s | **1.8 s** | **1.1 s** |
+| First action of a round | 1.5–3.2 s | **1.1–1.9 s** | **0.7–0.9 s** |
+| Two-action request typed in the app's command bar | — | 5.0 s | **3.8 s** |
+
+**What made it faster**
+
+1. **One warm model session per task.** Codex starts a new thread in 1.5–3.2 s; a thread that has already answered replies in 1.1–1.9 s. LiveDesk keeps one Codex thread or Claude process per task and prepares the next one while you are idle, as soon as you open the command bar or start typing or speaking.
+2. **No round trip for exact commands.** "Next tab", "page down", "zoom in" and similar requests go straight to the keyboard.
+3. **Text before pixels.** Control names come from Linux AT-SPI or Windows UI Automation, so many steps need no screenshot.
+4. **Stalls are cut short.** A round with no output after 3–4 s is retried once, only if none of its actions has run yet.
+5. **It looks at the right window.** A typed request now acts on the application behind the command bar, not on the bar itself.
+
+**Fine print.** "Before" is one real session on the real Google pages. "Now" is `tests/research_bench.py`: the real
+engine, providers and Chrome (Full mode) on an isolated display with local stand-in pages, which load instantly and need no
+sign-in, so the real pages take longer. Three runs per provider, one machine, one day. Raw runs:
+[Codex](results/research-codex-20261221.json), [Claude](results/research-claude-20261221.json).
+Full method in the [performance report](docs/performance.md).
+
+## Quick start
+
+Python 3.12 or lower is required (`rapidocr-onnxruntime` has no 3.13 build yet).
+
+### Linux (Ubuntu, X11 session)
+
+```bash
+sudo apt install xdotool python3-venv python3-gi gir1.2-atspi-2.0
+git clone https://github.com/usmansharjeel619/livedesk.git
+cd livedesk
+./run_linux.sh
+```
+
+### Windows 10/11
+
+```bat
+run_windows.bat
+```
+
+You can use local commands with the default provider before adding a key. For model-driven tasks, add your key in **Models & Keys**. It is stored in `~/.livedesk/config.json` (file mode `0600` on Linux, DPAPI-encrypted on Windows). You can also set `OPENAI_API_KEY`, `GEMINI_API_KEY` or `DEEPSEEK_API_KEY`. CLI subscriptions (`codex`, `claude`, `gemini`) are detected automatically.
+
+> **Fastest setup:** if you have Claude Code installed, open the command bar's gear → **Models & Keys** and choose **Claude Code Subscription** with `sonnet`. No API key needed, and it was the fastest provider in our tests.
+
+### Optional: Chrome DOM Bridge (3 ms zero-image browser control)
+
+The bridge and macro replay work in **Full mode** only. Pure Mouse & Keyboard mode, the default, turns them off.
+
+1. Open `chrome://extensions` in Google Chrome.
+2. Enable **Developer mode** (top right).
+3. Click **Load unpacked** and select this repository's `chrome_extension/` folder (you can also copy its exact path from **Preferences → Limits & Speed**).
+4. Optional: enable **Allow access to file URLs** on the extension card if you test local HTML files.
+
+LiveDesk listens strictly on `127.0.0.1:18765` (rejecting non-extension origins with HTTP 403) and also supports Chrome launched with a local `--remote-debugging-port=9222` fallback.
+
+### Command line
+
+```bash
+python -m livedesk.agent --provider openai_api "Open calculator and compute 482 * 19 + 137"
+python -m livedesk.agent --provider claude_code --model haiku "Describe what is on screen"
+```
+
+## How to use it
+
+- **Type a command** in the studio or the floating mini-bar, for example *"Fill this form with my test data and submit."*
+- **Press Live** and talk. The orb at the top of the screen shows whether it is listening, thinking, acting or speaking.
+- **Interrupt at any time** by speaking ("no, the second tab"), typing a correction, or pressing **Esc twice** to stop.
+- **Ask it to explain.** For example, *"circle where I should click to export,"* or *"write the shortcut on screen."*
+
+## Everything it does
 
 | | |
 |---|---|
-| **Live voice and video** | Full-duplex `gpt-live-1.2` over WebRTC (with live desktop video & barge-in) **or** 100% free **Local Voice mode** (`faster-whisper` offline STT + your Codex/Claude/Gemini subscription + local TTS, $0 API credits). |
+| **Live voice and video** | Full-duplex `gpt-live-1.2` over WebRTC (with live desktop video & barge-in) **or** free **Local Voice** (`faster-whisper` offline speech-to-text + your Codex/Claude/Gemini subscription, $0 API credits). Replies are written on screen, not spoken (switch on **Speak replies aloud** if you want them read out). |
 | **Direct control** | Clicks, typing, shortcuts, scrolling, dragging, app launching, tab-first browser opening, graceful window closing (`close_window`), window tiling and clipboard, all through native X11 XTest/EWMH or Win32 `SendInput`. |
 | **On-screen drawing** | Writes text, circles, arrows, boxes and underlines on a transparent overlay above every window, the same idea as Skydive's annotations. |
 | **Mid-task steering** | Say "wait, use 18 instead" while it works. It changes plan without restarting the task. |
@@ -41,6 +151,18 @@ LiveDesk applies the same ideas, with these differences:
 | **Chrome DOM Bridge** | Optional MV3 Chrome extension (`chrome_extension/`) + automatic local CDP fallback for ~3 ms zero-image semantic browser control (`dom_click`, `dom_fill`, `dom_select`, `dom_read`) across buttons, selects, radios, and forms. |
 | **Local macro replay cache** | Automatically caches safe, coordinate-free verified workflows in `~/.livedesk/macros.json` and replays repeats locally in milliseconds at **0 model tokens**. |
 | **Audio & multi-monitor polish** | Microphone input picker with automatic low-gain warning, `↑`/`↓` dock command history, auto-tuck dock during Live voice, and multi-monitor display selection. |
+
+### Fast commands
+
+Try **next tab**, **previous tab**, **scroll down**, **scroll up a little**, **zoom in**, **reset zoom**, **page down**, or **press Ctrl+Shift+Tab** in the dock or Local Voice. LiveDesk sends those inputs directly to the foreground application. A response such as “Sent ctrl+tab” confirms input dispatch. The application decides what that shortcut does.
+
+**Click Settings** can also run locally when one visible control has that exact name. With **Read visible controls first** enabled under **Preferences → Limits & Speed**, LiveDesk reads named controls through Linux AT-SPI or Windows UI Automation. For more involved tasks, the planner can receive control names, positions and states instead of an image. LiveDesk falls back to screenshots for ambiguous targets, missing controls and visual checks. To skip accessibility lookup, switch off the setting or use `--no-accessibility`.
+
+On X11 displays without SHAPE 1.1, LiveDesk disables the full-screen overlay so pointer input can reach the target application.
+
+Pure Mouse & Keyboard is on by default. Accessibility is read-only. Input still goes through the normal mouse, keyboard, approval and stop controls. The Chrome DOM bridge and macro replay require Full mode.
+
+Local Voice prepares commands while you speak. It waits for the end of the utterance before acting. It tries CUDA when a cached Whisper model and a working NVIDIA runtime are available, then falls back to CPU. Set `LIVEDESK_WHISPER_DEVICE=cpu` to force CPU transcription. GPT-Live audio continues to use its own turn detection and model.
 
 ### Supported models and providers
 
@@ -56,7 +178,7 @@ LiveDesk applies the same ideas, with these differences:
 
 ## LiveDesk vs. OpenAI Skydive
 
-Skydive figures come from [OpenAI’s launch post](https://openai.com/index/meet-skydive/) (December 14, 2026). OpenAI has not published a per-action latency in milliseconds, and we have not measured Skydive ourselves. LiveDesk figures were measured on Ubuntu with GNOME on X11 at 2560×1600, using the OpenAI API on the Fast tier. The raw results are in [`results/`](results).
+Skydive figures come from [OpenAI’s launch post](https://openai.com/index/meet-skydive/) (December 14, 2026). OpenAI has not published a per-action latency, and we have not measured Skydive ourselves. LiveDesk figures in the tables below were measured on Ubuntu with GNOME on X11 at 2560×1600 using the OpenAI API on the Fast tier, unless noted. Raw results are in [`results/`](results).
 
 ### Product and architecture
 
@@ -74,7 +196,7 @@ Skydive figures come from [OpenAI’s launch post](https://openai.com/index/meet
 | Pricing | ChatGPT Pro and Business Premium at launch | Pay per API use, or use a subscription you already have |
 | Self-hostable and auditable | No | Yes |
 
-### Speed
+### Speed: reported vs. measured
 
 | Metric | **OpenAI Skydive** (reported) | **LiveDesk** (measured) |
 |---|---|---|
@@ -95,9 +217,9 @@ Skydive figures come from [OpenAI’s launch post](https://openai.com/index/meet
 
 These figures use different tasks and hardware. They cannot establish a head-to-head speed or accuracy ranking.
 
-## Benchmarks
+## More benchmarks
 
-### December 20 performance update
+### Window switching and typed tasks (December 20)
 
 The [test report](docs/performance.md) compares the original release with this update on an isolated Linux display. The [raw results](results/performance-20261220.json) include intermediate runs and failures.
 
@@ -110,12 +232,6 @@ The [test report](docs/performance.md) compares the original release with this u
 | Live card reading, median time to written reply | 4.00 s | **3.25 s** |
 
 Exact window switches run locally when the title or app class uniquely matches a window. The **52×** speedup applies to that operation. The other tests still rely on model calls. Small samples and changing API latency limit how far these numbers generalize.
-
-### Usage controls
-
-Under **Models & Voice**, choose a Live backend, set a session time limit or enable standby. Standby resumes on speech and can delay the first reply. **Capture & Limits** caps typed turns and Live tool calls per delegation. An optional typed token limit checks reported usage before the next turn. One turn can exceed it. The CLI also supports `--token-budget`.
-
-The activity panel shows task tokens. Hover over a step to see cached input. During Live, hover over the elapsed time to see the backend breakdown. Voice duration, separate screen reads and other provider charges are outside this counter. See [OpenAI pricing](https://developers.openai.com/api/docs/pricing).
 
 ### Earlier results from the original release
 
@@ -153,47 +269,11 @@ python -m livedesk.real_tests                            # real apps: Calculator
 python -m livedesk.grid_bench --provider suite --seconds 20
 ```
 
-## Quick start
+### Usage controls
 
-### Linux (Ubuntu, X11 session)
+Under **Models & Voice**, choose a Live backend, set a session time limit or enable standby. Standby resumes on speech and can delay the first reply. **Capture & Limits** caps typed turns and Live tool calls per delegation. An optional typed token limit checks reported usage before the next turn. One turn can exceed it. The CLI also supports `--token-budget`.
 
-```bash
-sudo apt install xdotool python3-venv
-git clone https://github.com/usmansharjeel619/livedesk.git
-cd livedesk
-./run_linux.sh
-```
-
-### Windows 10/11
-
-```bat
-run_windows.bat
-```
-
-Add your key in **Models & Voice**. It is stored in `~/.livedesk/config.json` with file mode `0600`. You can also set `OPENAI_API_KEY`, `GEMINI_API_KEY` or `DEEPSEEK_API_KEY`. CLI subscriptions (`codex`, `claude`, `gemini`) are detected automatically.
-
-### Optional: Chrome DOM Bridge (3 ms zero-image browser control)
-
-1. Open `chrome://extensions` in Google Chrome.
-2. Enable **Developer mode** (top right).
-3. Click **Load unpacked** and select this repository's `chrome_extension/` folder (you can also copy its exact path from **Preferences → Limits & Speed**).
-4. Optional: enable **Allow access to file URLs** on the extension card if you test local HTML files.
-
-LiveDesk listens strictly on `127.0.0.1:18765` (rejecting non-extension origins with HTTP 403) and also supports Chrome launched with a local `--remote-debugging-port=9222` fallback.
-
-### Command line
-
-```bash
-python -m livedesk.agent --provider openai_api "Open calculator and compute 482 * 19 + 137"
-python -m livedesk.agent --provider claude_code --model haiku "Describe what is on screen"
-```
-
-## How to use it
-
-- **Type a command** in the studio or the floating mini-bar, for example *"Fill this form with my test data and submit."*
-- **Press Live** and talk. The orb at the top of the screen shows whether it is listening, thinking, acting or speaking.
-- **Interrupt at any time** by speaking ("no, the second tab"), typing a correction, or pressing **Esc twice** to stop.
-- **Ask it to explain.** For example, *"circle where I should click to export,"* or *"write the shortcut on screen."*
+The activity panel shows task tokens. Hover over a step to see cached input. During Live, hover over the elapsed time to see the backend breakdown. Voice duration, separate screen reads and other provider charges are outside this counter. See [OpenAI pricing](https://developers.openai.com/api/docs/pricing).
 
 ## Architecture
 
@@ -229,7 +309,8 @@ Diagnostics in `~/.livedesk/live.log` include connection timing, transcript leng
 ## Safety
 
 - **To stop instantly,** press Esc twice, press the stop button, say "stop", or move the mouse yourself.
-- **Risky actions,** such as closing apps or destructive shell text, ask for confirmation first.
+- **It works on its own.** Editing clicks (delete, send, format, insert, publish) run without asking. Only clicks that spend money or destroy an account or device (pay now, buy now, checkout, place order, delete account, empty trash, factory reset, uninstall), app-closing keys and destructive shell commands ask first.
+- **It never talks over you.** Answers appear on screen; spoken replies are off unless you turn them on.
 - **Your own passwords, 2FA codes and payment details** are left for you to enter. So are real anti-bot CAPTCHAs on sign-in, sign-up and checkout pages. Puzzle games that use CAPTCHA-style challenges as gameplay, such as neal.fun's Password Game, are played normally.
 
 ## Roadmap
@@ -238,6 +319,7 @@ Diagnostics in `~/.livedesk/live.log` include connection timing, transcript leng
 - Wayland support through PipeWire screen capture and libei input
 - A macOS backend
 - Start acting on a request while the user is still speaking
+- Run the speed benchmarks on Windows and on the real Google pages
 
 ## License
 

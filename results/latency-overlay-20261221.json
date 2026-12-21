@@ -1,0 +1,514 @@
+{
+  "runs": [
+    {
+      "command": "next tab",
+      "first_event_ms": 4.8,
+      "return_ms": 14.67
+    },
+    {
+      "command": "zoom in",
+      "first_event_ms": 2.29,
+      "return_ms": 12.42
+    },
+    {
+      "command": "page down",
+      "first_event_ms": 1.56,
+      "return_ms": 11.99
+    },
+    {
+      "command": "scroll down",
+      "first_event_ms": 1.72,
+      "return_ms": 26.22
+    },
+    {
+      "command": "click Apricot",
+      "first_event_ms": 69.37,
+      "return_ms": 70.63
+    },
+    {
+      "command": "next tab",
+      "first_event_ms": 1.89,
+      "return_ms": 11.61
+    },
+    {
+      "command": "zoom in",
+      "first_event_ms": 3.02,
+      "return_ms": 11.46
+    },
+    {
+      "command": "page down",
+      "first_event_ms": 0.96,
+      "return_ms": 12.35
+    },
+    {
+      "command": "scroll down",
+      "first_event_ms": 1.12,
+      "return_ms": 36.68
+    },
+    {
+      "command": "click Apricot",
+      "first_event_ms": 19.84,
+      "return_ms": 22.61
+    },
+    {
+      "command": "next tab",
+      "first_event_ms": 2.72,
+      "return_ms": 11.55
+    },
+    {
+      "command": "zoom in",
+      "first_event_ms": 18.27,
+      "return_ms": 16.73
+    },
+    {
+      "command": "page down",
+      "first_event_ms": 2.17,
+      "return_ms": 17.11
+    },
+    {
+      "command": "scroll down",
+      "first_event_ms": 51.13,
+      "return_ms": 32.83
+    },
+    {
+      "command": "click Apricot",
+      "first_event_ms": 19.92,
+      "return_ms": 20.74
+    },
+    {
+      "command": "next tab",
+      "first_event_ms": 2.36,
+      "return_ms": 12.62
+    },
+    {
+      "command": "zoom in",
+      "first_event_ms": 1.29,
+      "return_ms": 12.88
+    },
+    {
+      "command": "page down",
+      "first_event_ms": 2.22,
+      "return_ms": 16.58
+    },
+    {
+      "command": "scroll down",
+      "first_event_ms": 2.39,
+      "return_ms": 32.88
+    },
+    {
+      "command": "click Apricot",
+      "first_event_ms": 36.58,
+      "return_ms": 37.03
+    },
+    {
+      "command": "next tab",
+      "first_event_ms": 6.89,
+      "return_ms": 16.06
+    },
+    {
+      "command": "zoom in",
+      "first_event_ms": 3.32,
+      "return_ms": 33.84
+    },
+    {
+      "command": "page down",
+      "first_event_ms": 16.64,
+      "return_ms": 33.72
+    },
+    {
+      "command": "scroll down",
+      "first_event_ms": 6.01,
+      "return_ms": 49.63
+    },
+    {
+      "command": "click Apricot",
+      "first_event_ms": 77.66,
+      "return_ms": 78.11
+    },
+    {
+      "command": "next tab",
+      "first_event_ms": 2.99,
+      "return_ms": 14.06
+    },
+    {
+      "command": "zoom in",
+      "first_event_ms": 1.96,
+      "return_ms": 12.01
+    },
+    {
+      "command": "page down",
+      "first_event_ms": 9.97,
+      "return_ms": 23.81
+    },
+    {
+      "command": "scroll down",
+      "first_event_ms": 1.3,
+      "return_ms": 30.14
+    },
+    {
+      "command": "click Apricot",
+      "first_event_ms": 15.6,
+      "return_ms": 16.75
+    },
+    {
+      "command": "next tab",
+      "first_event_ms": 2.1,
+      "return_ms": 19.64
+    },
+    {
+      "command": "zoom in",
+      "first_event_ms": 2.11,
+      "return_ms": 14.42
+    },
+    {
+      "command": "page down",
+      "first_event_ms": 1.13,
+      "return_ms": 21.56
+    },
+    {
+      "command": "scroll down",
+      "first_event_ms": 0.77,
+      "return_ms": 32.36
+    },
+    {
+      "command": "click Apricot",
+      "first_event_ms": 23.86,
+      "return_ms": 24.31
+    },
+    {
+      "command": "next tab",
+      "first_event_ms": 2.07,
+      "return_ms": 11.62
+    },
+    {
+      "command": "zoom in",
+      "first_event_ms": 1.48,
+      "return_ms": 11.25
+    },
+    {
+      "command": "page down",
+      "first_event_ms": 1.47,
+      "return_ms": 23.36
+    },
+    {
+      "command": "scroll down",
+      "first_event_ms": 0.83,
+      "return_ms": 31.95
+    },
+    {
+      "command": "click Apricot",
+      "first_event_ms": 19.55,
+      "return_ms": 20.13
+    },
+    {
+      "command": "next tab",
+      "first_event_ms": 1.22,
+      "return_ms": 14.12
+    },
+    {
+      "command": "zoom in",
+      "first_event_ms": 3.17,
+      "return_ms": 49.49
+    },
+    {
+      "command": "page down",
+      "first_event_ms": 1.41,
+      "return_ms": 16.85
+    },
+    {
+      "command": "scroll down",
+      "first_event_ms": 0.76,
+      "return_ms": 34.23
+    },
+    {
+      "command": "click Apricot",
+      "first_event_ms": 69.28,
+      "return_ms": 69.7
+    },
+    {
+      "command": "next tab",
+      "first_event_ms": 6.0,
+      "return_ms": 12.47
+    },
+    {
+      "command": "zoom in",
+      "first_event_ms": 2.6,
+      "return_ms": 47.0
+    },
+    {
+      "command": "page down",
+      "first_event_ms": 125.64,
+      "return_ms": 132.34
+    },
+    {
+      "command": "scroll down",
+      "first_event_ms": 0.92,
+      "return_ms": 25.18
+    },
+    {
+      "command": "click Apricot",
+      "first_event_ms": 12.46,
+      "return_ms": 13.2
+    },
+    {
+      "command": "next tab",
+      "first_event_ms": 1.83,
+      "return_ms": 11.6
+    },
+    {
+      "command": "zoom in",
+      "first_event_ms": 1.73,
+      "return_ms": 11.32
+    },
+    {
+      "command": "page down",
+      "first_event_ms": 5.19,
+      "return_ms": 15.14
+    },
+    {
+      "command": "scroll down",
+      "first_event_ms": 4.89,
+      "return_ms": 29.11
+    },
+    {
+      "command": "click Apricot",
+      "first_event_ms": 10.22,
+      "return_ms": 10.77
+    },
+    {
+      "command": "next tab",
+      "first_event_ms": 1.59,
+      "return_ms": 12.03
+    },
+    {
+      "command": "zoom in",
+      "first_event_ms": 2.96,
+      "return_ms": 18.81
+    },
+    {
+      "command": "page down",
+      "first_event_ms": 7.25,
+      "return_ms": 14.64
+    },
+    {
+      "command": "scroll down",
+      "first_event_ms": 0.91,
+      "return_ms": 31.26
+    },
+    {
+      "command": "click Apricot",
+      "first_event_ms": 16.97,
+      "return_ms": 18.07
+    },
+    {
+      "command": "next tab",
+      "first_event_ms": 2.85,
+      "return_ms": 12.35
+    },
+    {
+      "command": "zoom in",
+      "first_event_ms": 3.25,
+      "return_ms": 35.39
+    },
+    {
+      "command": "page down",
+      "first_event_ms": 3.06,
+      "return_ms": 18.28
+    },
+    {
+      "command": "scroll down",
+      "first_event_ms": 1.44,
+      "return_ms": 50.2
+    },
+    {
+      "command": "click Apricot",
+      "first_event_ms": 20.14,
+      "return_ms": 21.16
+    },
+    {
+      "command": "next tab",
+      "first_event_ms": 3.61,
+      "return_ms": 12.35
+    },
+    {
+      "command": "zoom in",
+      "first_event_ms": 22.87,
+      "return_ms": 55.39
+    },
+    {
+      "command": "page down",
+      "first_event_ms": 16.51,
+      "return_ms": 31.65
+    },
+    {
+      "command": "scroll down",
+      "first_event_ms": 0.72,
+      "return_ms": 34.51
+    },
+    {
+      "command": "click Apricot",
+      "first_event_ms": 73.14,
+      "return_ms": 73.48
+    },
+    {
+      "command": "next tab",
+      "first_event_ms": 1.34,
+      "return_ms": 15.5
+    },
+    {
+      "command": "zoom in",
+      "first_event_ms": 1.45,
+      "return_ms": 19.83
+    },
+    {
+      "command": "page down",
+      "first_event_ms": 1.89,
+      "return_ms": 12.98
+    },
+    {
+      "command": "scroll down",
+      "first_event_ms": 1.09,
+      "return_ms": 26.84
+    },
+    {
+      "command": "click Apricot",
+      "first_event_ms": 8.1,
+      "return_ms": 11.91
+    },
+    {
+      "command": "next tab",
+      "first_event_ms": 2.84,
+      "return_ms": 12.34
+    },
+    {
+      "command": "zoom in",
+      "first_event_ms": 9.81,
+      "return_ms": 24.64
+    },
+    {
+      "command": "page down",
+      "first_event_ms": 1.09,
+      "return_ms": 18.0
+    },
+    {
+      "command": "scroll down",
+      "first_event_ms": 5.39,
+      "return_ms": 36.94
+    },
+    {
+      "command": "click Apricot",
+      "first_event_ms": 18.58,
+      "return_ms": 19.57
+    },
+    {
+      "command": "next tab",
+      "first_event_ms": 1.28,
+      "return_ms": 11.26
+    },
+    {
+      "command": "zoom in",
+      "first_event_ms": 1.84,
+      "return_ms": 21.43
+    },
+    {
+      "command": "page down",
+      "first_event_ms": 1.87,
+      "return_ms": 15.89
+    },
+    {
+      "command": "scroll down",
+      "first_event_ms": 0.74,
+      "return_ms": 29.27
+    },
+    {
+      "command": "click Apricot",
+      "first_event_ms": 31.2,
+      "return_ms": 31.3
+    },
+    {
+      "command": "next tab",
+      "first_event_ms": 2.29,
+      "return_ms": 11.14
+    },
+    {
+      "command": "zoom in",
+      "first_event_ms": 2.08,
+      "return_ms": 18.75
+    },
+    {
+      "command": "page down",
+      "first_event_ms": 32.58,
+      "return_ms": 77.15
+    },
+    {
+      "command": "scroll down",
+      "first_event_ms": 0.67,
+      "return_ms": 56.51
+    },
+    {
+      "command": "click Apricot",
+      "first_event_ms": 9.3,
+      "return_ms": 9.59
+    },
+    {
+      "command": "next tab",
+      "first_event_ms": 1.44,
+      "return_ms": 11.62
+    },
+    {
+      "command": "zoom in",
+      "first_event_ms": 2.92,
+      "return_ms": 17.17
+    },
+    {
+      "command": "page down",
+      "first_event_ms": 2.26,
+      "return_ms": 16.88
+    },
+    {
+      "command": "scroll down",
+      "first_event_ms": 1.45,
+      "return_ms": 32.14
+    },
+    {
+      "command": "click Apricot",
+      "first_event_ms": 12.7,
+      "return_ms": 14.65
+    },
+    {
+      "command": "next tab",
+      "first_event_ms": 3.82,
+      "return_ms": 12.87
+    },
+    {
+      "command": "zoom in",
+      "first_event_ms": 2.6,
+      "return_ms": 37.43
+    },
+    {
+      "command": "page down",
+      "first_event_ms": 3.65,
+      "return_ms": 14.78
+    },
+    {
+      "command": "scroll down",
+      "first_event_ms": 0.78,
+      "return_ms": 33.78
+    },
+    {
+      "command": "click Apricot",
+      "first_event_ms": 33.8,
+      "return_ms": 35.7
+    }
+  ],
+  "median_first_event_ms": {
+    "next tab": 2.33,
+    "zoom in": 2.6,
+    "page down": 2.24,
+    "scroll down": 1.1,
+    "click Apricot": 19.88
+  },
+  "median_ms": 2.78,
+  "p95_ms": 52.04,
+  "median_return_ms": 19.19
+}

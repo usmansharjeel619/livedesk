@@ -1,18 +1,14 @@
-"""Timeout-bounded active-window OS Accessibility reader (Linux AT-SPI2 / Windows UIA).
-
-Never scans all desktop apps (which can stall on unresponsive D-Bus clients):
-resolves the active window's PID via X11 `_NET_WM_PID` in 0.2 ms and queries ONLY
-that process with a strict 150 ms timeout. Gracefully degrades to empty list when
-accessibility is disabled or unavailable.
-"""
+"""Timeout-bounded, read-only foreground controls via AT-SPI2 or UI Automation."""
 from __future__ import annotations
 
 import ctypes
 import json
-import shutil
+import queue
 import subprocess
 import sys
+import threading
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -35,7 +31,7 @@ class A11yNode:
         return self.y + self.h // 2
 
 
-def active_window_pid_x11() -> int:
+def active_window_pid_x11(expected_wid: int = 0) -> int:
     """Read `_NET_WM_PID` of the currently active X11 window (~0.2 ms)."""
     if sys.platform == "win32":
         return 0
@@ -85,104 +81,76 @@ def active_window_pid_x11() -> int:
         return 0
 
 
-_ATSPI_HELPER = r"""
-import json, sys
-pid = int(sys.argv[1])
-max_nodes = int(sys.argv[2])
-try:
-    import gi
-    gi.require_version('Atspi', '2.0')
-    from gi.repository import Atspi
-except Exception:
-    print("[]")
-    raise SystemExit(0)
+class ControlReader:
+    """Reuse library imports and the D-Bus connection. Kill stalled scans on timeout."""
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._proc = None
+        self._closed = False
 
-Atspi.set_timeout(80, 140)
-ROLES = {
-    Atspi.Role.PUSH_BUTTON, Atspi.Role.TOGGLE_BUTTON, Atspi.Role.CHECK_BOX,
-    Atspi.Role.RADIO_BUTTON, Atspi.Role.ENTRY, Atspi.Role.COMBO_BOX,
-    Atspi.Role.LINK, Atspi.Role.MENU_ITEM, Atspi.Role.PAGE_TAB, Atspi.Role.SPIN_BUTTON,
-}
-d = Atspi.get_desktop(0)
-target = None
-for i in range(d.get_child_count()):
-    a = d.get_child_at_index(i)
-    if a:
+    def _start(self):
+        win = sys.platform == "win32"
+        proc = subprocess.Popen(
+            [sys.executable if win else "/usr/bin/python3", "-u", str(Path(__file__).with_name("a11y_worker.py"))],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW if win else 0,
+        )
+        replies = queue.Queue()
+
+        def read():
+            try:
+                for line in proc.stdout:
+                    replies.put(line)
+            finally:
+                replies.put(b"")
+
+        threading.Thread(target=read, daemon=True, name="control-reader").start()
+        self._proc, self._replies = proc, replies
+
+    def _stop(self):
+        proc, self._proc = self._proc, None
+        if proc is not None:
+            proc.kill()
+            proc.wait()
+            proc.stdin.close()
+            proc.stdout.close()
+
+    def close(self):
+        with self._lock:
+            self._closed = True
+            self._stop()
+
+    def scan(self, wid: int, max_nodes: int = 64, timeout_s: float = 0.45) -> list[A11yNode]:
+        if not self._lock.acquire(blocking=False):
+            return []
         try:
-            if a.get_process_id() == pid:
-                target = a
-                break
-        except Exception:
-            pass
-if not target:
-    print("[]")
-    raise SystemExit(0)
-
-out = []
-visited = [0]
-def walk(node, depth=0):
-    if visited[0] > 320 or len(out) >= max_nodes or depth > 12 or not node:
-        return
-    visited[0] += 1
-    try:
-        st = node.get_state_set()
-        if not st.contains(Atspi.StateType.SHOWING):
-            return
-        role = node.get_role()
-        if role in ROLES:
-            comp = node.get_component_iface()
-            if comp:
-                ext = comp.get_extents(Atspi.CoordType.SCREEN)
-                if ext.width > 4 and ext.height > 4 and (ext.x > 0 or ext.y > 0):
-                    checked = st.contains(Atspi.StateType.CHECKED) if role in (Atspi.Role.CHECK_BOX, Atspi.Role.RADIO_BUTTON, Atspi.Role.TOGGLE_BUTTON) else None
-                    out.append({
-                        "role": role.value_nick,
-                        "name": (node.get_name() or "")[:64],
-                        "x": int(ext.x), "y": int(ext.y), "w": int(ext.width), "h": int(ext.height),
-                        "checked": checked,
-                    })
-        for k in range(min(node.get_child_count(), 50)):
-            walk(node.get_child_at_index(k), depth + 1)
-    except Exception:
-        pass
-
-for j in range(min(target.get_child_count(), 4)):
-    w = target.get_child_at_index(j)
-    if w and w.get_state_set().contains(Atspi.StateType.ACTIVE):
-        walk(w)
-        break
-print(json.dumps(out))
-"""
+            if self._closed:
+                return []
+            target = wid if sys.platform == "win32" else active_window_pid_x11(wid)
+            if not target:
+                return []
+            if self._proc is None:
+                self._start()
+            self._proc.stdin.write((json.dumps([target, max_nodes]) + "\n").encode())
+            self._proc.stdin.flush()
+            rows = json.loads(self._replies.get(timeout=timeout_s))
+            return [A11yNode(**row) for row in rows
+                    if row["name"].strip() and len(row["name"]) <= 96 and min(row["w"], row["h"]) >= 5]
+        except (OSError, queue.Empty, ValueError, TypeError, KeyError):
+            self._stop()
+            return []
+        finally:
+            self._lock.release()
 
 
 def query_active_a11y_nodes(max_nodes: int = 40, timeout_s: float = 0.45) -> list[A11yNode]:
-    """Return accessible interactive controls of the active window (strictly timeout-bounded)."""
-    if sys.platform == "win32":
-        return []
-    sys_py = shutil.which("python3", path="/usr/bin") or "/usr/bin/python3"
-    pid = active_window_pid_x11()
-    if not pid:
-        return []
+    reader = ControlReader()
     try:
-        res = subprocess.run(
-            [sys_py, "-c", _ATSPI_HELPER, str(pid), str(max_nodes)],
-            capture_output=True, text=True, timeout=timeout_s,
-        )
-        if res.returncode != 0 or not res.stdout.strip():
-            return []
-        raw = json.loads(res.stdout)
-        return [
-            A11yNode(
-                role=str(item["role"]),
-                name=str(item["name"]),
-                x=int(item["x"]),
-                y=int(item["y"]),
-                w=int(item["w"]),
-                h=int(item["h"]),
-                checked=item.get("checked"),
-            )
-            for item in raw
-            if isinstance(item, dict) and item.get("name")
-        ]
-    except Exception:
-        return []
+        wid = 0
+        if sys.platform == "win32":
+            user = ctypes.windll.user32
+            user.GetForegroundWindow.restype = ctypes.c_void_p
+            wid = user.GetForegroundWindow()
+        return reader.scan(wid, max_nodes, timeout_s)
+    finally:
+        reader.close()

@@ -1,0 +1,104 @@
+{
+  "provider": "claude_code",
+  "model": "sonnet",
+  "runs": 3,
+  "correct_reports": 3,
+  "median_seconds": 9.16,
+  "median_round_ms": 1120,
+  "request": "Open the Google Word document then open the new tab and search AI news and research on ExampleLab's upcoming model. And write the report in the document.",
+  "details": [
+    {
+      "completed": true,
+      "seconds": 9.14,
+      "model_seconds": 7.76,
+      "model_rounds": 5,
+      "first_round_ms": 836,
+      "round_ms": [
+        836,
+        1657,
+        1164,
+        2999,
+        1103
+      ],
+      "input_tokens": 92880,
+      "report_chars": 989,
+      "facts_found": [
+        "plum",
+        "2027",
+        "12 languages",
+        "examplelab"
+      ],
+      "actions": [
+        "open_url",
+        "open_url",
+        "click",
+        "key",
+        "click",
+        "click ; paste",
+        "done"
+      ]
+    },
+    {
+      "completed": true,
+      "seconds": 9.16,
+      "model_seconds": 8.09,
+      "model_rounds": 5,
+      "first_round_ms": 1073,
+      "round_ms": [
+        1073,
+        2184,
+        827,
+        2941,
+        1063
+      ],
+      "input_tokens": 92943,
+      "report_chars": 1070,
+      "facts_found": [
+        "plum",
+        "2027",
+        "12 languages",
+        "examplelab"
+      ],
+      "actions": [
+        "open_url",
+        "open_url",
+        "click",
+        "key",
+        "click",
+        "paste",
+        "done"
+      ]
+    },
+    {
+      "completed": true,
+      "seconds": 9.39,
+      "model_seconds": 8.15,
+      "model_rounds": 5,
+      "first_round_ms": 797,
+      "round_ms": [
+        797,
+        2181,
+        932,
+        3123,
+        1120
+      ],
+      "input_tokens": 93034,
+      "report_chars": 1081,
+      "facts_found": [
+        "plum",
+        "2027",
+        "12 languages",
+        "examplelab"
+      ],
+      "actions": [
+        "open_url",
+        "open_url",
+        "click",
+        "key",
+        "click",
+        "click ; paste",
+        "done"
+      ]
+    }
+  ]
+}

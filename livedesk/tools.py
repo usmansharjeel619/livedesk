@@ -45,7 +45,7 @@ MK_PRIMITIVE_TOOLS: list[dict[str, Any]] = [
     _fn_tool("wait", "Wait seconds (0.2..3.0) for dynamic UI or loading", {
         "seconds": {"type": "number"},
     }),
-    _fn_tool("done", "Task verified complete; put requested answer in summary", {
+    _fn_tool("done", "Task verified complete. summary is the answer the user asked for, else at most 12 words", {
         "summary": {"type": "string"},
     }),
 ]
@@ -277,6 +277,8 @@ def build_json_tool_spec(
     include_overlay: bool = True,
     include_fill: bool = True,
     app_hint: str = "",
+    include_ocr: bool = True,
+    dom_only: bool | None = None,
 ) -> str:
     """Render a compact JSON tool reference from the single-source-of-truth schemas."""
     tools = select_skydive_tools(
@@ -287,6 +289,10 @@ def build_json_tool_spec(
     lines: list[str] = []
     for tool in tools:
         name = tool["name"]
+        if not include_ocr and name in ("click_text", "fill_text"):
+            continue
+        if dom_only is not None and name.startswith("dom_") != dom_only:
+            continue
         props = (tool.get("parameters") or {}).get("properties") or {}
         args_desc = ", ".join(f'"{k}": {_json_type_hint(v)}' for k, v in props.items())
         desc = tool.get("description", "")

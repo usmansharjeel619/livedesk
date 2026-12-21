@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="484" viewBox="0 0 820 484" role="img" aria-label="LiveDesk speed: research request 81.9 s before, 13.2 s with Codex and 9.2 s with Claude Code now; model round 5.5 s before, 1.8 s and 1.1 s now">
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;fill:#191919}
+.h{font-size:17px;font-weight:600} .s{font-size:13px;fill:#666666} .l{font-size:14px;font-weight:600}
+.n{font-size:12px;fill:#666666} .v{font-size:14px;font-weight:600} .f{font-size:11px;fill:#666666}
+</style>
+<rect x="0.5" y="0.5" width="819" height="483" rx="12" fill="#ffffff" stroke="#e3e3e3"/>
+<text x="28" y="44" class="h">One research request, start to finish</text>
+<text x="28" y="64" class="s">“Open my Google doc, search AI news in a new tab, write a report in the doc”</text>
+<text x="28" y="101" class="l">Before</text>
+<text x="28" y="117" class="n">Codex, 12 model rounds</text>
+<rect x="300" y="88" width="420" height="20" rx="4" fill="#8f8f8f"/>
+<text x="728" y="103" class="v">81.9 s</text>
+<text x="28" y="147" class="l">Now · Codex</text>
+<text x="28" y="163" class="n">gpt-6-luna, median of 3</text>
+<rect x="300" y="134" width="68" height="20" rx="4" fill="#257de0"/>
+<text x="376" y="149" class="v">13.2 s</text>
+<text x="28" y="193" class="l">Now · Claude Code</text>
+<text x="28" y="209" class="n">sonnet, median of 3</text>
+<rect x="300" y="180" width="47" height="20" rx="4" fill="#257de0"/>
+<text x="355" y="195" class="v">9.2 s</text>
+<text x="28" y="256" class="h">One model round (look at the screen, decide, act)</text>
+<text x="28" y="276" class="s">Median time per round</text>
+<text x="28" y="313" class="l">Before</text>
+<text x="28" y="329" class="n">Codex, new thread every round</text>
+<rect x="300" y="300" width="420" height="20" rx="4" fill="#8f8f8f"/>
+<text x="728" y="315" class="v">5.5 s</text>
+<text x="28" y="359" class="l">Now · Codex</text>
+<text x="28" y="375" class="n">one warm thread per task</text>
+<rect x="300" y="346" width="137" height="20" rx="4" fill="#257de0"/>
+<text x="445" y="361" class="v">1.8 s</text>
+<text x="28" y="405" class="l">Now · Claude Code</text>
+<text x="28" y="421" class="n">one warm process per task</text>
+<rect x="300" y="392" width="84" height="20" rx="4" fill="#257de0"/>
+<text x="392" y="407" class="v">1.1 s</text>
+<text x="28" y="458" class="f">Before: one session on the real Google pages. Now: tests/research_bench.py on an isolated display with local stand-in pages,</text><text x="28" y="472" class="f">which load instantly; real pages take longer. Raw runs in results/. Same machine, 21 Dec 2026.</text>
+</svg>
