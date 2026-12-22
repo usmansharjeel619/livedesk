@@ -149,6 +149,15 @@ Fixed on 22 December 2026 (142 of 142 offline tests pass on Windows; no live des
   undocumented behaviour of `claude` 2.1.354 and falls back to the normal profile if sign-in fails. `codex exec`
   cannot drop `~/.codex/AGENTS.md`. The Gemini path is untested. Prompts forbid filling in unstated personal details.
 
+Checked on the Linux server (22 December 2026, `30b625d`, Xvfb): 142 of 142 tests; the app's Escapes did not abort;
+a user double Escape aborted 15 of 15 idle and 6 of 6 while typing; the Impress slide task that had failed completed
+(52.22 s, one run); 3 email drafts were unsigned. Still open:
+
+- While the app itself presses Escape rapidly, some user double presses are missed (32 of 40 with `xdotool`).
+- A press within about 50 ms of the monitor re-arming after an abort is not counted.
+- If the Claude sign-in cannot be shared with the private profile, the app falls back to the normal one without
+  any warning, and the account email is sent again.
+
 ## Known issues on Windows
 
 - The start-up error log showed an unauthenticated Hugging Face Hub warning at start (20 December 2026).
