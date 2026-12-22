@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 350"><rect width="1200" height="700" fill="#221e1e"/><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1.4" fill="#574842"/></pattern><rect width="1200" height="700" fill="url(#dots)"/>
+<path d="M-10 275Q120 160 140 222C180 320 40 260 148 190L204 161M958 165C1140 160 1000 34 1028 135Q1050 206 1230 66" fill="none" stroke="#ff7653" stroke-width="4" stroke-dasharray="9 9"/>
+<svg x="208" y="81" width="145" height="145" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<path fill="#ff613b" stroke="#2a1815" stroke-width="3" stroke-linejoin="round" d="M4 50Q8 43 8 28C8 -3 54 -4 54 28V48Q51 58 42 51Q36 46 30 53Q24 60 17 53Q13 49 8 54Q3 57 4 50Z"/>
+<g fill="#241916"><ellipse cx="23" cy="25" rx="3" ry="5"/><ellipse cx="38" cy="25" rx="3" ry="5"/></g>
+<path d="M27 32Q30 36 34 32" fill="none" stroke="#241916" stroke-width="2.5" stroke-linecap="round"/>
+<path fill="white" stroke="#241916" stroke-width="3" stroke-linejoin="round" d="M38 34L61 45L52 48L58 58L51 62L45 51L39 58Z"/></svg><text x="369" y="191" font-family="Arial,sans-serif" font-weight="700" font-size="106" letter-spacing="-6" fill="#fff8ee">Poltermouse</text>
+<text x="600" y="265" text-anchor="middle" font-family="Arial,sans-serif" font-size="32" fill="#ffac91">An open-source AI assistant for your desktop</text></svg>

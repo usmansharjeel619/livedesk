@@ -138,9 +138,16 @@ Done on the owner's Linux PC at `/mnt/4TB_Storage/livedesk` after comparing with
 
 ## Open bugs (found in the 21 December 2026 run)
 
-- The app's own Escape presses can trigger the "Double Escape" stop (`SafetyMonitor`, `poltermouse/executor.py`).
-- After a typed correction, a key press can go to the app's own command bar.
-- Claude Code backend: the model signed an email with a name that seems to come from the CLI account (unconfirmed).
+- After a typed correction, a key press can go to the app's own command bar (its single-Escape handler could also
+  react if it had focus).
+
+Fixed on 22 December 2026 (142 of 142 offline tests pass on Windows; no live desktop run):
+
+- The app's own Escape presses no longer trigger the stop (`AgentEscapeGuard` in `poltermouse/executor.py`).
+- CLI backends send no account email or user folder where the CLI allows it (`poltermouse/backends.py`). Claude Code
+  runs with a blank profile in `~/.poltermouse/claude-cli` and shares the normal sign-in; this relies on
+  undocumented behaviour of `claude` 2.1.354 and falls back to the normal profile if sign-in fails. `codex exec`
+  cannot drop `~/.codex/AGENTS.md`. The Gemini path is untested. Prompts forbid filling in unstated personal details.
 
 ## Known issues on Windows
 

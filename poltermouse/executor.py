@@ -166,6 +166,83 @@ class _X11Input:
 
 
 # --------------------------------------------------------------------------
+# Escape presses made by the app itself must never count as the user's
+# --------------------------------------------------------------------------
+ESC_DOUBLE_WINDOW_S = 0.65     # two presses this close together stop the app
+AGENT_ESC_MARGIN_S = 0.05      # the X server / OS may still show the app's own key after it was released
+AGENT_ESC_MAX_HOLD_S = 1.0     # the app never holds it this long: a lost release must not hide the user's Escape
+
+
+class AgentEscapeGuard:
+    """Tells the app's own injected Escape presses apart from the user's, for monitors that poll key state.
+
+    Polling the keyboard state (X11 `XQueryKeymap`, Win32 `GetAsyncKeyState`) cannot say who pressed a key: XTest and
+    SendInput presses look exactly like physical ones. The executor therefore reports each Escape press it injects
+    (`note`: before the key goes down, after it comes up), and the monitor asks `tainted()` around every read.
+    A sample is the app's own when an injected press was in flight at any time from before the read to after it,
+    or ended within `AGENT_ESC_MARGIN_S`. A real user's press is held for tens of milliseconds, so it is still
+    counted once the app's press is over. A press reported as held for `AGENT_ESC_MAX_HOLD_S` is ignored.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._down = 0          # injected presses currently held
+        self._seq = 0           # changes whenever an injected Escape event is reported
+        self._last_up = -1e9
+        self._last_down = -1e9
+
+    def note(self, down: bool) -> None:
+        with self._lock:
+            self._seq += 1
+            if down:
+                self._down += 1
+                self._last_down = time.perf_counter()
+            else:
+                self._down = max(0, self._down - 1)
+                self._last_up = time.perf_counter()
+
+    def snapshot(self) -> tuple[int, int, float, float]:
+        with self._lock:
+            return self._seq, self._down, self._last_up, self._last_down
+
+    def tainted(self, before: tuple, after: tuple, now: float | None = None) -> bool:
+        """True when a key-state read made between the two snapshots may show the app's own Escape."""
+        now = time.perf_counter() if now is None else now
+        held = (before[1] or after[1]) and now - after[3] < AGENT_ESC_MAX_HOLD_S
+        return bool(held or before[0] != after[0] or now - after[2] < AGENT_ESC_MARGIN_S)
+
+
+class EscapeDoubleTap:
+    """Counts the user's Escape presses (rising edges of a polled key state); True on the second one in time."""
+
+    def __init__(self, window_s: float = ESC_DOUBLE_WINDOW_S) -> None:
+        self.window_s = window_s
+        self._prev = False
+        self._times: list[float] = []
+
+    def reset(self) -> None:
+        """Forget earlier presses. A key still held down is not a new press."""
+        self._times = []
+
+    def pressed(self, down: bool, tainted: bool = False) -> bool:
+        """True when this sample is the start of a new press by the user."""
+        if tainted and down:
+            # Possibly the app's own press: neither an edge nor a release. If the key is still held after the
+            # app's press is over, the next clean sample counts it as the user's press.
+            return False
+        edge = down and not self._prev
+        self._prev = down
+        return edge
+
+    def sample(self, now: float, down: bool, tainted: bool = False) -> bool:
+        if not self.pressed(down, tainted):
+            return False
+        self._times = [t for t in self._times if now - t <= self.window_s]
+        self._times.append(now)
+        return len(self._times) >= 2
+
+
+# --------------------------------------------------------------------------
 # Skydive-style SafetyMonitor (instant stop on mouse takeover or Esc x2)
 # --------------------------------------------------------------------------
 class SafetyMonitor:
@@ -174,6 +251,9 @@ class SafetyMonitor:
     Triggers immediately if:
       - User presses Escape twice within 0.65 s, OR
       - User moves the physical mouse > `move_px` away from where the agent placed it.
+
+    The app's own Escape presses (XTest) look like physical ones in the key map, so the executor reports them with
+    `note_agent_key` and they are ignored (see `AgentEscapeGuard`).
     """
 
     def __init__(self, move_px: int = 110, watch_mouse: bool = True, watch_esc: bool = True):
@@ -190,6 +270,13 @@ class SafetyMonitor:
         self._expected_xy: tuple[int, int] | None = None
         self._x11: _X11Input | None = None
         self._thread: threading.Thread | None = None
+        self._esc_kc = 0
+        self._agent_esc = AgentEscapeGuard()
+
+    def note_agent_key(self, kc: int, down: bool) -> None:
+        """The executor calls this around every key event it injects (before a press, after a release)."""
+        if kc and kc == self._esc_kc:
+            self._agent_esc.note(down)
 
     def arm(self, active: bool) -> None:
         """Arm mouse-move watching ONLY while a task is actively executing."""
@@ -204,6 +291,7 @@ class SafetyMonitor:
 
     def start(self) -> "SafetyMonitor":
         self._x11 = _X11Input()
+        self._esc_kc = self._x11.keycode("Escape")
         self._expected_xy = None
         self._thread = threading.Thread(target=self._run, name="safety-monitor", daemon=True)
         self._thread.start()
@@ -237,23 +325,23 @@ class SafetyMonitor:
 
     def _run(self) -> None:
         assert self._x11 is not None
-        esc_kc = self._x11.keycode("Escape")
-        prev_esc = False
-        esc_times: list[float] = []
+        esc_kc = self._esc_kc or self._x11.keycode("Escape")
+        self._esc_kc = esc_kc
+        double_tap = EscapeDoubleTap()
         while not self._stop.is_set():
             if self.aborted.is_set():
+                double_tap.reset()
                 self._stop.wait(0.05)
                 continue
             now = time.perf_counter()
             if self.watch_esc and esc_kc:
+                before = self._agent_esc.snapshot()
                 down = self._x11.key_down_now(esc_kc)
-                if down and not prev_esc:
-                    esc_times = [t for t in esc_times if now - t <= 0.65]
-                    esc_times.append(now)
-                    if len(esc_times) >= 2:
-                        self._trigger("Double Escape pressed")
-                        continue
-                prev_esc = down
+                after = self._agent_esc.snapshot()
+                now = time.perf_counter()
+                if double_tap.sample(now, down, self._agent_esc.tainted(before, after, now)):
+                    self._trigger("Double Escape pressed")
+                    continue
 
             if self.watch_mouse:
                 with self._lock:
@@ -309,13 +397,27 @@ class Executor:
         if down:
             with self._state_lock:
                 self._held_keycodes.add(int(kc))
-            self._x11.key_event(kc, True)
+            self._note_safety(kc, True)     # before the key goes down, so the monitor never sees it unannounced
+            try:
+                self._x11.key_event(kc, True)
+            except BaseException:
+                self._note_safety(kc, False)
+                raise
         else:
             try:
                 self._x11.key_event(kc, False)
             finally:
+                self._note_safety(kc, False)    # after it is up
                 with self._state_lock:
                     self._held_keycodes.discard(int(kc))
+
+    def _note_safety(self, kc: int, down: bool) -> None:
+        note = getattr(self.safety, "note_agent_key", None)
+        if note is not None:
+            try:
+                note(int(kc), down)
+            except Exception:
+                pass
 
     def release_all(self) -> None:
         """Guarantee release of held mouse buttons, tracked keycodes, and stuck modifiers."""
@@ -338,6 +440,7 @@ class Executor:
                 self._x11.key_event(kc, False)
             except Exception:
                 pass
+            self._note_safety(kc, False)
         for name in ("Control_L", "Control_R", "Alt_L", "Alt_R", "Shift_L", "Shift_R", "Super_L", "Super_R"):
             try:
                 kc = self._x11.keycode(name)
@@ -394,6 +497,7 @@ class Executor:
 
     def _type_fast(self, text: str) -> None:
         assert self._x11 is not None
+        text = text.replace("\x1b", "")    # xdotool would press Escape, which the safety monitor must be told about
         # Check if pure ASCII supported directly via XTest (<0.5 ms per char)
         if all((0x20 <= ord(ch) <= 0x7E) or ch in ("\n", "\t") for ch in text):
             for ch in text:

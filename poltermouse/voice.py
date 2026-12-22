@@ -32,7 +32,7 @@ import websockets
 
 from .audio import AudioIO
 from .safety_policy import redact_secrets
-from .tools import direct_live_tool_names, select_live_video_tools
+from .tools import PERSONAL_DETAILS_RULE, direct_live_tool_names, select_live_video_tools
 
 import logging
 import logging.handlers
@@ -834,6 +834,7 @@ class GPTLiveSession:
                 "Refer naturally to what is visibly on screen, and still call run_desktop_task / draw_on_screen "
                 "immediately whenever they ask you to act or mark something on screen."
             )
+        base += "\n\n" + PERSONAL_DETAILS_RULE
         if not self._recent_context:
             return base
         ctx = "\n".join(self._recent_context[-6:])

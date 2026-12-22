@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from .desktop import WindowInfo
-from .executor import ActionRejected, UserAbort
+from .executor import ActionRejected, AgentEscapeGuard, EscapeDoubleTap, UserAbort
 
 # Tag embedded in dwExtraInfo on every synthetic SendInput event emitted by Poltermouse.
 # ASCII "LDSK" -> 0x4C44534B.
@@ -483,7 +483,7 @@ class WinSafetyMonitor:
         self._expected_xy: tuple[int, int] | None = None
         self._last_agent_input_t = 0.0
         self._last_input_tick: int | None = None
-        self._agent_esc_down = False
+        self._agent_esc = AgentEscapeGuard()    # the app's own Escape presses, for the polling fallback
         self._esc_times: list[float] = []
         self._thread: threading.Thread | None = None
 
@@ -495,7 +495,7 @@ class WinSafetyMonitor:
     def _note_agent_key(self, vk: int, down: bool) -> None:
         self._last_agent_input_t = time.perf_counter()
         if vk == 0x1B:
-            self._agent_esc_down = bool(down)
+            self._agent_esc.note(bool(down))
 
     @staticmethod
     def _cursor() -> tuple[int, int]:
@@ -686,10 +686,10 @@ class WinSafetyMonitor:
     def _run_polling(self) -> None:
         """Safe fallback when low-level Win32 hooks cannot be installed."""
         user32 = ctypes.windll.user32
-        prev_esc = False
-        esc_times: list[float] = []
+        double_tap = EscapeDoubleTap()
         while not self._stop.is_set():
             if self.aborted.is_set():
+                double_tap.reset()
                 self._stop.wait(0.05)
                 continue
             now = time.perf_counter()
@@ -700,22 +700,20 @@ class WinSafetyMonitor:
                 grace = self._grace_until
                 last_tick = self._last_input_tick
                 last_agent_t = self._last_agent_input_t
-                agent_esc = self._agent_esc_down
 
             if self.watch_esc:
-                down = bool(user32.GetAsyncKeyState(0x1B) & 0x8000) and not agent_esc
-                if down and not prev_esc:
-                    if armed:
+                before = self._agent_esc.snapshot()
+                down = bool(user32.GetAsyncKeyState(0x1B) & 0x8000)
+                after = self._agent_esc.snapshot()
+                now = time.perf_counter()
+                tainted = self._agent_esc.tainted(before, after, now)
+                if armed:
+                    if double_tap.pressed(down, tainted):    # one real press stops a running task
                         self._trigger("User pressed Escape")
-                        prev_esc = down
                         continue
-                    esc_times = [t for t in esc_times if now - t <= 0.65]
-                    esc_times.append(now)
-                    if len(esc_times) >= 2:
-                        self._trigger("Double Escape pressed")
-                        prev_esc = down
-                        continue
-                prev_esc = down
+                elif double_tap.sample(now, down, tainted):
+                    self._trigger("Double Escape pressed")
+                    continue
 
             if armed and not busy and now >= grace:
                 if self.watch_mouse and exp is not None:
@@ -784,10 +782,10 @@ class WinExecutor:
                     u=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk, dwFlags=fl, dwExtraInfo=AGENT_INPUT_SIGNATURE)),
                 )
                 self._send(inp)
-                if self.safety and vk == 0x1B:
-                    self.safety._note_agent_key(vk, False)
             except Exception:
                 pass
+            if self.safety and vk == 0x1B:
+                self.safety._note_agent_key(vk, False)
 
         for vk, ext in _MODIFIER_VKS:
             if (vk, ext) in released:
@@ -898,6 +896,10 @@ class WinExecutor:
         )
         try:
             self._send(inp)
+        except BaseException:
+            if not up and self.safety and vk == 0x1B:
+                self.safety._note_agent_key(vk, False)    # Windows refused it: nothing is held
+            raise
         finally:
             if up:
                 with self._state_lock:

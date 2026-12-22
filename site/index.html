@@ -15,7 +15,7 @@
 <meta property="og:image" content="https://usmansharjeel619.github.io/poltermouse/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Poltermouse marking chart steps in LibreOffice Calc">
+<meta property="og:image:alt" content="Poltermouse ghost and cursor logo with a dotted mouse trail">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Poltermouse: Open-Source Skydive Alternative for Linux &amp; Windows">
 <meta name="twitter:description" content="Free, open-source alternative to OpenAI Skydive for Linux (X11) and Windows (beta). Say or type a task and Poltermouse sees your screen, clicks, types and draws.">
@@ -43,63 +43,60 @@
 </script>
 </head>
 <body>
-<header><a class="brand" href="./"><img src="favicon.svg" width="34" height="34" alt="">Poltermouse</a>
-<nav><a href="#demos">Demos</a><a href="#benchmarks">Timings</a><a href="#safety">Safety</a><a href="https://github.com/usmansharjeel619/poltermouse">GitHub ↗</a></nav></header>
+<header><a class="brand" href="./"><img src="favicon.svg" width="42" height="42" alt="">Poltermouse</a>
+<nav><a href="#demos">Demos</a><a href="#how">How it works</a><a href="#safety">Safety</a><a href="#faq">FAQ</a></nav>
+<a class="github" href="https://github.com/usmansharjeel619/poltermouse">GitHub ↗</a></header>
 <main>
 <div class="hero">
-<div class="intro">
-<h1>Let AI take the mouse.</h1>
-<p>Tell Poltermouse what you need by voice or text. It can click and type across apps, or draw the steps right on your screen.</p>
-<div class="actions"><a class="button" href="#install">Get Poltermouse</a><a href="#demos">Explore demos</a></div>
-<small>Open source · Linux (X11) · Windows (beta)</small>
+<h1>An extra <em>hand</em> on your desktop.</h1>
+<p>Give your AI assistant a task by voice or text. It clicks and types across apps, or draws the steps so you can do it yourself.</p>
+<a class="button" href="#install">Get Poltermouse ↓</a>
+<small>MIT license &nbsp; · &nbsp; Linux (X11) &nbsp; · &nbsp; Windows (beta)</small>
 </div>
-<figure class="stage">
-<figcaption>“Show me how to make a column chart.”</figcaption>
-<video controls muted playsinline preload="none" poster="07-show-me.webp" src="07-show-me.mp4" aria-label="Chart walkthrough"></video>
-</figure>
+<div id="demos">
+<div role="tablist" aria-label="Recorded tasks"><button id="tab7" role="tab" aria-controls="panel" aria-selected="true" tabindex="0" data-slug="07-show-me" data-time="7.96 s" data-summary="Follow numbered steps to make a column chart in Calc." data-request="I want to make a column chart from this data myself. Show me how by drawing on the screen: box the cells I need to select, point an arrow at what to click next, and number the steps. Don't create the chart for me.">Draw</button>
+<button id="tab3" role="tab" aria-controls="panel" aria-selected="false" tabindex="-1" data-slug="03-sales-summary" data-time="11.75 s" data-summary="Turn a spreadsheet into a quarterly summary in Writer." data-request="Using the Q4 sales spreadsheet that's open, write a short summary in my blank Writer document: total sales for the quarter, the best region, the weakest region, and one sentence on the trend from October to December. Save the document as q4-summary.odt in Documents.">Summarize</button>
+<button id="tab1" role="tab" aria-controls="panel" aria-selected="false" tabindex="-1" data-slug="01-budget" data-time="47.99 s" data-summary="Compare planned and actual spending with formulas and a chart." data-request="Build a monthly budget in this sheet with columns Category, Planned, Actual, Difference. Rows: Rent 1200 and 1200, Groceries 450 and 512, Utilities 180 and 164, Transport 120 and 138, Dining out 200 and 245, Savings 300 and 300 (planned, then actual). Difference is a formula, planned minus actual. Add a Total row with SUM formulas, make the header row bold with a colored background, format the money columns as currency, add a column chart comparing Planned and Actual by category, and save it as budget.ods in Documents.">Calculate</button>
+<button id="tab4" role="tab" aria-controls="panel" aria-selected="false" tabindex="-1" data-slug="04-web-guide" data-time="13.88 s" data-summary="Collect hours, admission prices and directions from a museum page." data-request="The museum's visitor page is open in the browser. Make me a short visit guide in my blank Writer document with the opening hours, the adult and child ticket prices, the address, and the exhibitions on now with their end dates. Save it as museum-guide.odt in Documents.">Research</button>
+<button id="tab9" role="tab" aria-controls="panel" aria-selected="false" tabindex="-1" data-slug="09-follow-up" data-time="28.40 s" data-summary="Sort by stock value and flag low quantities in red." data-request="Add a 'Stock value' column (quantity times unit price) using formulas, with a total at the bottom. Now sort the items by it, highest first, make the rows with a quantity under 10 red, and save.">Sort</button>
+<button id="tab10" role="tab" aria-controls="panel" aria-selected="false" tabindex="-1" data-slug="10-tidy" data-time="43.50 s" data-summary="Fix headings and lists, add page numbers and export a PDF." data-request="Tidy up this handbook: make 'First week', 'How we work' and 'Getting help' Heading 1, turn the dash lines into a real bulleted list, replace every 'Acme' with 'Northwind', add page numbers in the footer, save it, and export it as handbook.pdf in Documents.">Edit</button>
 </div>
-<section id="demos">
-<h2>From a request to a finished file</h2>
-<p>Watch Poltermouse work at real speed, or open the finished report for a closer look.</p>
-<div class="gallery"><figure><video controls muted playsinline preload="none" poster="03-sales-summary.webp" src="03-sales-summary.mp4" aria-label="Quarterly sales summary"></video>
-<figcaption><h3>Quarterly sales summary</h3>Read the Q4 spreadsheet and write up the total, strongest and weakest regions, and monthly trend in Writer.</figcaption></figure>
-<figure><video controls muted playsinline preload="none" poster="01-budget.webp" src="01-budget.mp4" aria-label="Monthly budget"></video>
-<figcaption><h3>Monthly budget</h3>Compare planned and actual spending. Add formulas, format the amounts as currency and build a column chart.</figcaption></figure>
-<figure><video controls muted playsinline preload="none" poster="10-tidy.webp" src="10-tidy.mp4" aria-label="Handbook cleanup"></video>
-<figcaption><h3>Handbook cleanup</h3>Fix the headings and bullet lists, replace the company name, add page numbers and export a PDF.</figcaption></figure>
-<figure><video controls muted playsinline preload="none" poster="09-follow-up.webp" src="09-follow-up.mp4" aria-label="Inventory review"></video>
-<figcaption><h3>Inventory review</h3>Calculate stock value, then sort by value and flag items with fewer than ten units in red.</figcaption></figure>
-<figure><video controls muted playsinline preload="none" poster="04-web-guide.webp" src="04-web-guide.mp4" aria-label="Museum visit guide"></video>
-<figcaption><h3>Museum visit guide</h3>Turn the visitor page into a guide with opening hours, ticket prices, the address and exhibition dates.</figcaption></figure>
-<figure><video controls muted playsinline preload="none" poster="06-web-form.webp" src="06-web-form.mp4" aria-label="Conference registration"></video>
-<figcaption><h3>Conference registration</h3>Request two tickets on a sample registration form, select workshops and meal preferences, then read back the confirmation code.</figcaption></figure>
-<figure><a href="02-report.webp"><img src="02-report.webp" alt="Project status report"></a>
-<figcaption><h3>Project status report</h3>Draft a relaunch update with a milestone table, owners, due dates and a bulleted list of risks.</figcaption></figure>
+<div id="panel" role="tabpanel" aria-labelledby="tab7">
+<div class="stage">
+<div class="screen">
+<img id="poster" src="07-show-me-focus.webp" alt="Numbered chart instructions drawn over Calc">
+<video controls hidden playsinline muted preload="none" src="07-show-me.mp4" aria-label="Chart instructions"></video>
+
 </div>
-</section>
-<section id="benchmarks" class="split">
-<div><h2>Task times</h2><p>Times cover the task itself. The videos also show the moments before and after each request.</p>
-<small>Claude Code (Sonnet), 2-core Linux machine, default mode. <a href="https://github.com/usmansharjeel619/poltermouse/blob/main/results/benchmark-poltermouse.json">Full results</a></small></div>
-<ol><li>Chart walkthrough<span style="--time:7.96"></span><b>7.96 s</b></li>
-<li>Quarterly sales summary<span style="--time:11.75"></span><b>11.75 s</b></li>
-<li>Museum visit guide<span style="--time:13.88"></span><b>13.88 s</b></li>
-<li>Kickoff invitation<span style="--time:21.75"></span><b>21.75 s</b></li>
-<li>Conference registration<span style="--time:26.0"></span><b>26.00 s</b></li>
-<li>Inventory review<span style="--time:28.4"></span><b>28.40 s</b></li>
-<li>Handbook cleanup<span style="--time:43.5"></span><b>43.50 s</b></li>
-<li>Monthly budget<span style="--time:47.99"></span><b>47.99 s</b></li>
-<li>Project status report<span style="--time:53.85"></span><b>53.85 s</b></li>
-</ol>
-</section>
+<div class="command"><button id="play">▶ Play</button><span id="summary">Follow numbered steps to make a column chart in Calc.</span><strong id="time">7.96 s</strong></div>
+</div>
+<details><summary>Read the request</summary><p id="request">I want to make a column chart from this data myself. Show me how by drawing on the screen: box the cells I need to select, point an arrow at what to click next, and number the steps. Don't create the chart for me.</p></details>
+</div></div>
+<section id="benchmarks"><h2>What can you ask for?</h2>
+<p>Choose a task to see the recording, finished report or invitation details.</p>
+<div class="grid"><a href="#demos" data-target="tab7"><small>7.96 s ↗</small><h3>Learn to chart</h3>Follow numbered steps to make a column chart in Calc.</a>
+<a href="#demos" data-target="tab3"><small>11.75 s ↗</small><h3>Explain sales</h3>Turn a spreadsheet into a quarterly summary in Writer.</a>
+<a href="#demos" data-target="tab1"><small>47.99 s ↗</small><h3>Build a budget</h3>Compare planned and actual spending with formulas and a chart.</a>
+<a href="06-web-form.mp4"><small>26.00 s ↗</small><h3>Book two tickets</h3>Choose workshops and meals on a sample registration form.</a>
+<a href="#demos" data-target="tab4"><small>13.88 s ↗</small><h3>Plan a visit</h3>Collect hours, admission prices and directions from a museum page.</a>
+<a href="#demos" data-target="tab9"><small>28.40 s ↗</small><h3>Review stock</h3>Sort by stock value and flag low quantities in red.</a>
+<a href="#demos" data-target="tab10"><small>43.50 s ↗</small><h3>Polish a handbook</h3>Fix headings and lists, add page numbers and export a PDF.</a>
+<a href="02-report.webp"><small>53.85 s ↗</small><h3>Write a report</h3>Organize milestones, owners and risks in a relaunch update.</a><a href="https://github.com/usmansharjeel619/poltermouse/blob/main/results/benchmark-poltermouse.json"><small>21.75 s ↗</small><h3>Revise an invitation</h3>Change the time and room mid-draft and keep the agenda.</a></div>
+<small>Task times exclude recording lead-in and wrap-up. Claude Code (Sonnet) · 2-core Linux machine · default mode · <a href="https://github.com/usmansharjeel619/poltermouse/blob/main/results/benchmark-poltermouse.json">Full results ↗</a></small></section>
+<section id="how" class="split"><h2>How it works</h2><div>
+<h3>01 &nbsp; Open the app you need</h3><p>Bring your document, spreadsheet or browser to the front. Press <kbd>Ctrl+Shift+Space</kbd> to type a request, or use voice.</p>
+<h3>02 &nbsp; Ask it to act or explain</h3><p>Your model reads screenshots. Poltermouse uses the mouse and keyboard by default, or draws boxes, arrows and numbered steps for you to follow.</p>
+<h3>03 &nbsp; Steer as it works</h3><p>Pause, change a detail or queue another request. Review the result in the original app.</p>
+</div></section>
 <section id="install" class="split">
-<div><h2>Get Poltermouse</h2><p>Install Git and Python 3.12. The launcher sets up a virtual environment and installs dependencies.</p></div>
+<div><h2>Get Poltermouse</h2><p>Install Git and set Python 3.12 as the default for <code>python3</code> on Linux or <code>python</code> on Windows. The launcher sets up a virtual environment and installs dependencies.</p></div>
 <div><h3>Linux (X11) · Debian or Ubuntu</h3>
-<pre><code>sudo apt install xdotool python3-venv python3-gi gir1.2-atspi-2.0
+<button class="copy">Copy</button><pre><code>sudo apt install xdotool python3-venv python3-gi gir1.2-atspi-2.0
 git clone https://github.com/usmansharjeel619/poltermouse.git
 cd poltermouse
 bash run_linux.sh</code></pre>
 <h3>Windows (beta)</h3>
-<pre><code>git clone https://github.com/usmansharjeel619/poltermouse.git
+<button class="copy">Copy</button><pre><code>git clone https://github.com/usmansharjeel619/poltermouse.git
 cd poltermouse
 .\run_windows.bat</code></pre>
 <h3>Pick a model</h3>
@@ -118,7 +115,7 @@ cd poltermouse
 <section id="faq" class="split"><h2>Questions</h2><div><details><summary>Do I need an API key?</summary><p>You can use a signed-in CLI instead. Poltermouse is free under the MIT license. Your model provider’s pricing and usage limits apply.</p></details>
 <details><summary>Can I ask for guidance only?</summary><p>Yes. Ask it to draw the steps on your screen and leave the clicks to you.</p></details>
 <details><summary>Does it work on Wayland?</summary><p>Use an X11 session on Linux. Windows support is in beta.</p></details></div></section>
-</main>
+<section class="end"><img src="favicon.svg" width="78" alt=""><h2>Ready to try it?</h2><a class="button" href="#install">Install Poltermouse ↓</a></section></main><script src="demo.js"></script>
 <footer><a href="https://github.com/usmansharjeel619/poltermouse">GitHub</a> · <a href="https://github.com/usmansharjeel619/poltermouse/blob/main/LICENSE">MIT license</a><p>Poltermouse is an independent project, not affiliated with or endorsed by OpenAI. Skydive, ChatGPT and Codex are OpenAI product names.</p></footer>
 </body>
 </html>

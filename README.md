@@ -1,26 +1,36 @@
-# Poltermouse
+<h1 align="center"><img src="docs/assets/poltermouse.svg" alt="Poltermouse" width="100%"></h1>
 
-An open-source AI desktop assistant that clicks, types and draws on your screen from a spoken or typed request.
+<p align="center">
+  <a href="LICENSE"><img src="docs/assets/license.svg" alt="MIT license"></a>
+  <img src="docs/assets/python.svg" alt="Python 3.12">
+  <img src="docs/assets/linux.svg" alt="Linux (X11)">
+  <img src="docs/assets/windows.svg" alt="Windows (beta)">
+</p>
 
-[Watch the demos](https://usmansharjeel619.github.io/poltermouse/) · [Quick start](#quick-start) · [Safety](#safety)
+**Give Poltermouse a task by voice or text.** It can read a spreadsheet and write a summary in another app, or draw instructions on your screen while you do the work.
 
-![Poltermouse building a monthly budget in LibreOffice Calc](docs/assets/demo-poltermouse/01-budget.gif)
+[Watch the demos](https://usmansharjeel619.github.io/poltermouse/#demos) · [Quick start](#quick-start) · [Safety](#safety) · [Contributing](#contributing)
 
-## What you can ask it to do
+<p align="center">
+  <a href="site/01-budget.mp4"><img width="700" src="docs/assets/budget-focus.gif" alt="Poltermouse entering expenses, calculating differences and making a chart in Calc"></a><br>
+  <sub>Monthly budget in LibreOffice Calc · 47.99 s task time · <a href="https://usmansharjeel619.github.io/poltermouse/01-budget.mp4">Full recording</a></sub>
+</p>
+
+## Demo gallery
 
 | Result | Example request | Time |
 | --- | --- | ---: |
-| [<img width="210" src="docs/assets/demo-poltermouse/07-show-me.png" alt="Chart walkthrough">](docs/assets/demo-poltermouse/07-show-me.png) | **Chart walkthrough**<br>Show me which cells to select and where to click to make a column chart. | 7.96&nbsp;s |
-| [<img width="210" src="docs/assets/demo-poltermouse/03-sales-summary.png" alt="Quarterly sales summary">](docs/assets/demo-poltermouse/03-sales-summary.png) | **Quarterly sales summary**<br>Read the Q4 spreadsheet and write up the total, strongest and weakest regions, and monthly trend in Writer. | 11.75&nbsp;s |
-| [<img width="210" src="docs/assets/demo-poltermouse/01-budget.png" alt="Monthly budget">](docs/assets/demo-poltermouse/01-budget.png) | **Monthly budget**<br>Compare planned and actual spending. Add formulas, format the amounts as currency and build a column chart. | 47.99&nbsp;s |
-| [<img width="210" src="docs/assets/demo-poltermouse/10-tidy.png" alt="Handbook cleanup">](docs/assets/demo-poltermouse/10-tidy.png) | **Handbook cleanup**<br>Fix the headings and bullet lists, replace the company name, add page numbers and export a PDF. | 43.50&nbsp;s |
-| [<img width="210" src="docs/assets/demo-poltermouse/09-follow-up.png" alt="Inventory review">](docs/assets/demo-poltermouse/09-follow-up.png) | **Inventory review**<br>Calculate stock value, then sort by value and flag items with fewer than ten units in red. | 28.40&nbsp;s |
-| [<img width="210" src="docs/assets/demo-poltermouse/04-web-guide.png" alt="Museum visit guide">](docs/assets/demo-poltermouse/04-web-guide.png) | **Museum visit guide**<br>Turn the visitor page into a guide with opening hours, ticket prices, the address and exhibition dates. | 13.88&nbsp;s |
-| [<img width="210" src="docs/assets/demo-poltermouse/06-web-form.png" alt="Conference registration">](docs/assets/demo-poltermouse/06-web-form.png) | **Conference registration**<br>Request two tickets on a sample registration form, select workshops and meal preferences, then read back the confirmation code. | 26.00&nbsp;s |
-| [<img width="210" src="docs/assets/demo-poltermouse/02-report.png" alt="Project status report">](docs/assets/demo-poltermouse/02-report.png) | **Project status report**<br>Draft a relaunch update with a milestone table, owners, due dates and a bulleted list of risks. | 53.85&nbsp;s |
+| [<img width="340" src="site/07-show-me-focus.webp" alt="Chart walkthrough">](site/07-show-me-focus.webp) | **Chart walkthrough**<br>Show me which cells to select and where to click to make a column chart. | 7.96&nbsp;s |
+| [<img width="340" src="site/03-sales-summary-focus.webp" alt="Quarterly sales summary">](site/03-sales-summary-focus.webp) | **Quarterly sales summary**<br>Read the Q4 spreadsheet and write up the total, strongest and weakest regions, and monthly trend in Writer. | 11.75&nbsp;s |
+| [<img width="340" src="site/01-budget-focus.webp" alt="Monthly budget">](site/01-budget-focus.webp) | **Monthly budget**<br>Compare planned and actual spending. Add formulas, format the amounts as currency and build a column chart. | 47.99&nbsp;s |
+| [<img width="340" src="site/10-tidy-focus.webp" alt="Handbook cleanup">](site/10-tidy-focus.webp) | **Handbook cleanup**<br>Fix the headings and bullet lists, replace the company name, add page numbers and export a PDF. | 43.50&nbsp;s |
+| [<img width="340" src="site/09-follow-up-focus.webp" alt="Inventory review">](site/09-follow-up-focus.webp) | **Inventory review**<br>Calculate stock value, then sort by value and flag items with fewer than ten units in red. | 28.40&nbsp;s |
+| [<img width="340" src="site/04-web-guide-focus.webp" alt="Museum visit guide">](site/04-web-guide-focus.webp) | **Museum visit guide**<br>Turn the visitor page into a guide with opening hours, ticket prices, the address and exhibition dates. | 13.88&nbsp;s |
+| [Recording](site/06-web-form.mp4) | **Conference registration**<br>Request two tickets on a sample registration form, select workshops and meal preferences, then read back the confirmation code. | 26.00&nbsp;s |
+| [<img width="340" src="docs/assets/demo-poltermouse/02-report.png" alt="Project status report">](docs/assets/demo-poltermouse/02-report.png) | **Project status report**<br>Draft a relaunch update with a milestone table, owners, due dates and a bulleted list of risks. | 53.85&nbsp;s |
 | Text correction | **Kickoff invitation**<br>Change the meeting time and room while drafting the invitation. Keep the three-item agenda. | 21.75&nbsp;s |
 
-<sub>Claude Code (Sonnet), 2-core Linux machine, default mode. [Full results](results/benchmark-poltermouse.json)</sub>
+<sub>Claude Code (Sonnet), 2-core Linux machine, default mouse and keyboard mode. Times exclude recording lead-in and wrap-up. [Full results](results/benchmark-poltermouse.json)</sub>
 
 ## How it works
 
