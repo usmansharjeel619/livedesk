@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import os
 import queue
 import re
@@ -30,6 +31,8 @@ import httpx
 from .config import CONFIG_DIR
 from .safety_policy import redact_secrets
 from .tools import PERSONAL_DETAILS_RULE, build_json_tool_spec, build_mk_system_prompt, select_skydive_tools
+
+_log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -281,6 +284,7 @@ class BaseBackend:
     supports_streaming = False
     provider_id: str = "base"
     _cancelled: bool = False
+    on_notice: Callable[[str], None] | None = None  # a warning for the user; called from worker threads
 
     def reset_task(self, sys_prompt: str) -> None:
         self._cancelled = False
@@ -338,6 +342,9 @@ _BLANK_ACCOUNT: dict[str, Any] = {
     "claudeCodeTrialEndsAt": None, "claudeCodeTrialDurationDays": None,
 }
 _CLAUDE_CONFIG_LOCK = threading.Lock()
+
+_SHARED_PROFILE_WARNING = "Claude Code could not use a private profile, so your account email is sent to the model."
+_SHARED_PROFILE_WARNED = threading.Lock()   # taken once and never released: one warning per app run
 
 
 def _blank_claude_config(folder: Path) -> None:
@@ -486,6 +493,17 @@ class ClaudeCodeBackend(BaseBackend):
         if spare is not None:
             spare.close()
 
+    def _warn_shared_profile(self) -> None:
+        """The model has answered a request made with the user's own profile, which names their account."""
+        if not _SHARED_PROFILE_WARNED.acquire(blocking=False):
+            return
+        _log.warning(_SHARED_PROFILE_WARNING)
+        if self.on_notice:
+            try:
+                self.on_notice(_SHARED_PROFILE_WARNING)
+            except Exception:
+                pass    # a notice must never fail the task
+
     def _refill(self) -> None:
         """Start the next conversation in the background so a task never waits for the CLI to boot."""
         with self._lock:
@@ -605,6 +623,8 @@ class ClaudeCodeBackend(BaseBackend):
                 delta = event.get("delta") or {}
                 if event.get("type") == "content_block_delta":
                     heard = True
+                    if not session.private:
+                        self._warn_shared_profile()
                     if stream and delta.get("type") == "text_delta":
                         stream.feed(delta.get("text", ""))
             elif kind == "result":
@@ -612,6 +632,8 @@ class ClaudeCodeBackend(BaseBackend):
                     failure = redact_secrets(f"Claude Code error: {ev.get('result')}")
                     raise (_NotSignedIn if _NOT_SIGNED_IN.search(failure) else RuntimeError)(failure)
                 session.warmed_at = time.perf_counter()
+                if not session.private:
+                    self._warn_shared_profile()
                 return str(ev.get("result") or ""), ev.get("usage") or {}
 
     def step(self, prompt_text: str, jpeg: bytes | None, model: str, *,

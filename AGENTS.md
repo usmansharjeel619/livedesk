@@ -155,8 +155,9 @@ a user double Escape aborted 15 of 15 idle and 6 of 6 while typing; the Impress 
 
 - While the app itself presses Escape rapidly, some user double presses are missed (32 of 40 with `xdotool`).
 - A press within about 50 ms of the monitor re-arming after an abort is not counted.
-- If the Claude sign-in cannot be shared with the private profile, the app falls back to the normal one without
-  any warning, and the account email is sent again.
+
+If the Claude sign-in cannot be shared with the private profile, the app uses the normal one (which sends the account
+email) and now warns once per run (150 of 150 tests on Windows; the toast has not been seen on a screen).
 
 ## Known issues on Windows
 

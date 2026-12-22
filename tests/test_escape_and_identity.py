@@ -319,6 +319,10 @@ class ClaudeAccountTests(unittest.TestCase):
             self.backend = ClaudeCodeBackend(effort="none")
         self.addCleanup(self.backend.close)
         self.backend._refill = Mock()
+        fresh = patch.object(backends, "_SHARED_PROFILE_WARNED", threading.Lock())     # one app run per test
+        fresh.start()
+        self.addCleanup(fresh.stop)
+        self.notice = self.backend.on_notice = Mock()
 
     def started_with(self):
         def process(*_, **__):
@@ -387,6 +391,107 @@ class ClaudeAccountTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.backend.step("task", None, "model")
         self.assertEqual([s.private for s in made], [True])
+        self.notice.assert_not_called()
+
+    MISSING = {"type": "result", "is_error": True, "result": "Not logged in · Please run /login"}
+    DONE = {"type": "result", "result": '{"actions":[{"tool":"done","args":{}}]}'}
+
+    def test_a_request_with_the_users_profile_warns_once_per_run(self):
+        self.fake_sessions(lambda private: self.MISSING if private else self.DONE)
+        with self.assertLogs("poltermouse.backends", "WARNING") as logged:
+            self.backend.step("task", None, "model")
+            self.backend._private, self.backend._proc = True, None      # the same again, later in this run
+            self.backend.step("task", None, "model")
+        self.assertEqual(len(logged.records), 1)
+        self.notice.assert_called_once_with(backends._SHARED_PROFILE_WARNING)
+
+    def test_no_warning_while_the_private_profile_works(self):
+        self.fake_sessions(lambda private: self.DONE)
+        self.backend.step("task", None, "model")
+        self.notice.assert_not_called()
+
+    def test_no_warning_when_signed_out(self):
+        self.fake_sessions(lambda private: self.MISSING)
+        with self.assertRaises(RuntimeError):
+            self.backend.step("task", None, "model")
+        self.notice.assert_not_called()
+
+    def test_a_failing_notice_does_not_fail_the_task(self):
+        self.notice.side_effect = RuntimeError("window gone")
+        self.fake_sessions(lambda private: self.MISSING if private else self.DONE)
+        with self.assertLogs("poltermouse.backends", "WARNING"):
+            self.assertEqual(self.backend.step("task", None, "model").calls, [("done", {})])
+        self.notice.assert_called_once()
+
+    def test_a_profile_that_cannot_be_written_warns_on_the_first_answer(self):
+        """The warm-up sent while the user speaks or types is a request too."""
+        def process(*_, **__):
+            proc = Mock()
+            proc.poll.return_value = None
+            proc.stdout = iter((json.dumps(self.DONE),))
+            return proc
+
+        with _clean_environment(), patch("poltermouse.backends._blank_claude_config", side_effect=OSError), \
+                patch("poltermouse.backends.subprocess.Popen", side_effect=process), \
+                self.assertLogs("poltermouse.backends", "WARNING"):
+            self.backend.prewarm("rules")
+        self.notice.assert_called_once()
+
+    def test_an_answer_that_is_stopped_midway_still_warns(self):
+        delta = {"type": "stream_event", "event": {"type": "content_block_delta",
+                                                   "delta": {"type": "text_delta", "text": "{"}}}
+        session = Mock(private=False, lines=queue.Queue(), started=0.0)
+        session.lines.put(json.dumps(delta))
+        session.lines.put(None)
+        with self.assertLogs("poltermouse.backends", "WARNING"), self.assertRaises(RuntimeError):
+            self.backend._turn(session, [], None)
+        self.notice.assert_called_once()
+
+
+class NoticeDisplayTests(unittest.TestCase):
+    def controller(self):
+        from PyQt5 import QtCore
+        from poltermouse.app import SkydiveController
+
+        ctrl = SkydiveController.__new__(SkydiveController)
+        QtCore.QObject.__init__(ctrl)
+        ctrl._state_lock = threading.Lock()
+        ctrl._busy, ctrl._closing, ctrl._pending_notice = False, False, ""
+        ctrl.theme = SimpleNamespace(status_warn="#f59e0b")
+        ctrl.dock, ctrl.toast, ctrl.progress_pill, ctrl.notice_toast = Mock(), Mock(), Mock(), Mock()
+        for widget in (ctrl.toast, ctrl.progress_pill, ctrl.notice_toast):
+            widget.isVisible.return_value = False
+        ctrl._sync_progress_ui = Mock()
+        return ctrl
+
+    def test_the_notice_waits_for_the_task_and_makes_way_for_the_next(self):
+        ctrl = self.controller()
+        ctrl._busy = True
+        ctrl._on_privacy_notice("warning")
+        ctrl.notice_toast.show_message.assert_not_called()
+        ctrl._busy = False
+        ctrl._flush_notice()
+        ctrl._flush_notice()
+        self.assertEqual(ctrl.notice_toast.show_message.call_count, 1)
+
+        ctrl.notice_toast.isVisible.return_value = True
+        ctrl.notice_toast.msg_lbl.text.return_value = "warning"
+        ctrl._on_task_started_ui("next task")
+        ctrl.notice_toast.hide.assert_called_once()
+        self.assertEqual(ctrl._pending_notice, "warning")
+
+    def test_the_engine_hands_the_handler_to_its_backend(self):
+        from poltermouse.skydive import SkydiveEngine
+
+        handler = Mock()
+        feed = Mock(screen_w=640, screen_h=360, scale=1.0, screen_x=0, screen_y=0)
+        feed.start.return_value = feed
+        with patch.multiple("poltermouse.skydive", ScreenFeed=Mock(return_value=feed), create_desktop_wm=Mock(),
+                            create_executor=Mock(), create_clipboard=Mock(), create_backend=Mock()):
+            engine = SkydiveEngine(provider="claude_code", use_overlay=False, use_safety=False,
+                                   use_dom_bridge=False, use_macros=False, on_notice=handler)
+        self.addCleanup(engine.close)
+        self.assertIs(engine._backend.on_notice, handler)
 
 
 class OtherCliTests(unittest.TestCase):

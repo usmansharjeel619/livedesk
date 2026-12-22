@@ -233,6 +233,7 @@ class SkydiveEngine:
         replace_system_cursor: bool = True,
         on_step: Callable[[StepLog], None] | None = None,
         on_activity: Callable[[str, str], None] | None = None,
+        on_notice: Callable[[str], None] | None = None,
         token_budget: int = 0,
         monitor: int = 1,
         use_dom_bridge: bool = True,
@@ -368,6 +369,7 @@ class SkydiveEngine:
                 gemini_key=self.gemini_key,
                 deepseek_key=self.deepseek_key,
             )
+            self._backend.on_notice = on_notice
 
     @property
     def is_running(self) -> bool:

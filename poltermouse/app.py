@@ -2601,6 +2601,7 @@ class _UiBridge(QtCore.QObject):
     confirm_cancel = QtCore.pyqtSignal()
     end_session_req = QtCore.pyqtSignal()
     pause_state_req = QtCore.pyqtSignal(bool)
+    privacy_notice = QtCore.pyqtSignal(str)
 
 
 # ---------------------------------------------------------------------------
@@ -2641,6 +2642,7 @@ class SkydiveController(QtCore.QObject):
         self._engine_mode = "idle"
         self._engine_label = ""
         self._popover_open = False
+        self._pending_notice = ""
         self._save_pos_timer = QtCore.QTimer(self)
         self._save_pos_timer.setSingleShot(True)
         self._save_pos_timer.timeout.connect(self._persist_dock_pos)
@@ -2661,6 +2663,7 @@ class SkydiveController(QtCore.QObject):
         self.bridge.confirm_cancel.connect(self._cancel_active_confirm_ui)
         self.bridge.end_session_req.connect(self._end_live_session)
         self.bridge.pause_state_req.connect(self._on_voice_pause_ui)
+        self.bridge.privacy_notice.connect(self._on_privacy_notice)
 
         # 1. Floating Command Dock + Progress Pill + Popover + Ephemeral HUD Toast
         self.dock = SkydiveDock(self.theme)
@@ -2671,6 +2674,7 @@ class SkydiveController(QtCore.QObject):
         self.progress_pill = ProgressPill(self.theme)
         self.popover = TaskPopover(self.theme)
         self.toast = HudToast(self.theme)
+        self.notice_toast = HudToast(self.theme)    # separate, so step and result messages cannot replace it
 
         self.dock.submit_command.connect(self._submit_command)
         self.dock.queue_command.connect(self._enqueue_command)
@@ -3079,6 +3083,7 @@ class SkydiveController(QtCore.QObject):
         self.progress_pill.apply_theme(self.theme)
         self.popover.apply_theme(self.theme)
         self.toast.apply_theme(self.theme)
+        self.notice_toast.apply_theme(self.theme)
         self.live_orb.set_theme(self.theme)
         self.settings.apply_theme(self.theme)
         if self.engine is not None:
@@ -3190,6 +3195,7 @@ class SkydiveController(QtCore.QObject):
                     use_macros=eff_macros,
                     on_step=lambda s: self.bridge.step_msg.emit(s),
                     on_activity=lambda mode, label: self.bridge.activity_msg.emit(mode, label),
+                    on_notice=lambda text: self.bridge.privacy_notice.emit(text),
                 )
                 self.engine = SkydiveEngine(**_supported_kwargs(SkydiveEngine.__init__, eng_kwargs))
                 if self.engine.overlay and self.live_orb.isVisible():
@@ -3372,7 +3378,30 @@ class SkydiveController(QtCore.QObject):
             self._task_queue.clear()
         self._sync_progress_ui()
 
+    def _on_privacy_notice(self, text: str) -> None:
+        self._pending_notice = text
+        self._flush_notice()
+
+    def _flush_notice(self) -> None:
+        """Show a held-back warning while no task is running, so it never covers what a task works on."""
+        if not self._pending_notice or self._is_busy() or self._is_closing():
+            return
+        text, self._pending_notice = self._pending_notice, ""
+        above = self.toast.height() if self.toast.isVisible() else 60     # leave the usual toast its place
+        if self.progress_pill.isVisible():
+            above += self.progress_pill.height() + 4
+        self.notice_toast.show_message(
+            text,
+            dot_color=self.theme.status_warn,
+            auto_hide_ms=30000,
+            anchor=self.dock if self.dock.isVisible() else None,
+            extra_offset_y=above + 6,
+        )
+
     def _on_task_started_ui(self, task: str) -> None:
+        if self.notice_toast.isVisible():   # not yet read or dismissed: show it again afterwards
+            self._pending_notice = self.notice_toast.msg_lbl.text()
+            self.notice_toast.hide()
         self.dock.set_dock_state("working", task[:60])
         self._sync_progress_ui()
 
@@ -3417,6 +3446,8 @@ class SkydiveController(QtCore.QObject):
         self._sync_progress_ui()
         if next_cmd:
             QtCore.QTimer.singleShot(250, lambda c=next_cmd: (not self._is_busy() and not self._is_closing()) and self._launch_task(c))
+        else:
+            self._flush_notice()
 
     def _on_error(self, err: str) -> None:
         safe_err = self._redact(err)
@@ -4040,6 +4071,7 @@ class SkydiveController(QtCore.QObject):
             getattr(self, "popover", None),
             getattr(self, "progress_pill", None),
             getattr(self, "toast", None),
+            getattr(self, "notice_toast", None),
             getattr(self, "live_orb", None),
             getattr(self, "settings", None),
             getattr(self, "dock", None),
